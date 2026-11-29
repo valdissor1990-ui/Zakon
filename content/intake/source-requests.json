@@ -66,11 +66,10 @@
       "registry_id": "pravo_law_bank",
       "name": "Федеральный закон № 63-ФЗ — интегрированный банк «Законодательство России»",
       "publisher": "Государственная система правовой информации",
-      "official_url": "https://pravo.gov.ru/proxy/ips/?docbody=&nd=102074279",
+      "official_url": "https://pravo.gov.ru/proxy/ips/?docbody=&link_id=0&nd=102076346&bpa=cd00000&bpas=cd00000&intelsearch=%D4%E5%E4%E5%F0%E0%EB%FC%ED%FB%E9+%E7%E0%EA%EE%ED+%EE%F2+31.05.2002+%E2%84%96+63-%D4%C7++&firstDoc=1",
       "source_type": "official_consolidated_text_html",
-      "source_document_id": "102074279",
-      "capture_status": "failed",
-      "capture_error": "URLError: <urlopen error timed out>"
+      "source_document_id": "102076346",
+      "capture_status": "pending"
     },
     {
       "key": "advocacy_amendment_83fz",
