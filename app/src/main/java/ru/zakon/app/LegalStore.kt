@@ -4,9 +4,11 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
-import org.json.JSONArray
-import org.json.JSONObject
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.BufferedInputStream
 import java.io.BufferedReader
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.zip.GZIPInputStream
 
@@ -123,43 +125,27 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 
     private fun seedFromAssetsOrFallback(db: SQLiteDatabase) {
-        val loaded = tryLoadAssetPack(db)
+        val loaded = tryLoadAssetPack()
         SeedData.populate(db)
     }
 
-    private fun tryLoadAssetPack(db: SQLiteDatabase): Boolean {
+    private fun tryLoadAssetPack(): Boolean {
         return try {
             val am = appContext.assets
             val names = am.list("")?.toList().orEmpty()
-            val b64Name = names.firstOrNull { it == "content_pack_v7.b64" }
-            val gzName = names.firstOrNull { it == "content_pack_v7.json.gz" }
-            val jsonName = names.firstOrNull { it == "content_pack_v7.json" }
-            val json = when {
-                b64Name != null -> {
-                    val b64 = am.open(b64Name).use { input ->
-                        BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
+            val input = when {
+                "content_pack_v7.b64" in names -> {
+                    val b64 = am.open("content_pack_v7.b64").use { stream ->
+                        BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
                             .replace("\\s".toRegex(), "")
                     }
-                    val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
-                    GZIPInputStream(bytes.inputStream()).use { gz ->
-                        BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).readText()
-                    }
+                    android.util.Base64.decode(b64, android.util.Base64.DEFAULT).inputStream()
                 }
-                gzName != null -> {
-                    am.open(gzName).use { input ->
-                        GZIPInputStream(input).use { gz ->
-                            BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).readText()
-                        }
-                    }
-                }
-                jsonName != null -> {
-                    am.open(jsonName).use { input ->
-                        BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
-                    }
-                }
+                "content_pack_v7.json.gz" in names -> am.open("content_pack_v7.json.gz")
+                "content_pack_v7.json" in names -> am.open("content_pack_v7.json")
                 else -> return false
             }
-            val result = importPackJsonInto(db, json, requireNewer = false)
+            val result = importPackStream(input)
             result.articlesUpserted > 0
         } catch (_: Exception) {
             false
@@ -241,108 +227,184 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         }
     }
 
-    fun importPackJson(
-        json: String,
-        requireNewer: Boolean = false,
+    fun importPackStream(
+        input: InputStream,
         installedLabelOverride: String? = null
     ): PackImportResult {
         val db = writableDatabase
-        return importPackJsonInto(db, json, requireNewer, installedLabelOverride)
+        return importPackInto(db, input, installedLabelOverride)
     }
 
-    private fun importPackJsonInto(
+    private fun importPackInto(
         db: SQLiteDatabase,
-        json: String,
-        requireNewer: Boolean,
+        input: InputStream,
         installedLabelOverride: String? = null
     ): PackImportResult {
-        val root = JSONObject(json)
-        val version = root.optInt("version", 0)
-        val label = root.optString("label", "pack")
-        if (requireNewer && version > 0 && version <= installedPackVersion()) {
-            return PackImportResult(installedPackVersion(), installedPackLabel(), 0, 0)
-        }
-
-        val docs = root.optJSONArray("documents") ?: JSONArray()
-        val arts = root.optJSONArray("articles") ?: JSONArray()
+        var version = 0
+        var label = "pack"
         var docCount = 0
         var artCount = 0
 
+        // Streaming parse: the full-text pack is ~47 MB, building a JSONObject
+        // for it needs several times that in heap and crashes low-RAM devices.
+        val reader = JsonReader(InputStreamReader(maybeGunzip(input), Charsets.UTF_8))
+        reader.isLenient = false
         db.beginTransaction()
         try {
-            for (i in 0 until docs.length()) {
-                val o = docs.getJSONObject(i)
-                val id = o.getString("id")
-                // UPDATE then INSERT — avoids CASCADE delete of articles (ZAK-07)
-                val updated = db.compileStatement(
-                    "UPDATE documents SET title=?,document_type=?,number=?,legal_status=?,verification_status=? WHERE id=?"
-                ).use { st ->
-                    st.bindString(1, o.optString("title", id))
-                    st.bindString(2, o.optString("document_type", "code"))
-                    st.bindString(3, o.optString("number", ""))
-                    st.bindString(4, o.optString("legal_status", "справочный текст"))
-                    st.bindString(5, o.optString("verification_status", "pack"))
-                    st.bindString(6, id)
-                    st.executeUpdateDelete()
-                }
-                if (updated == 0) {
-                    db.execSQL(
-                        "INSERT INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                        arrayOf(
-                            id,
-                            o.optString("title", id),
-                            o.optString("document_type", "code"),
-                            o.optString("number", ""),
-                            o.optString("legal_status", "справочный текст"),
-                            o.optString("verification_status", "pack")
-                        )
-                    )
-                }
-                docCount++
-            }
-            for (i in 0 until arts.length()) {
-                val o = arts.getJSONObject(i)
-                val id = o.getString("id")
-                val documentId = o.getString("document_id")
-                db.rawQuery("SELECT 1 FROM documents WHERE id=? LIMIT 1", arrayOf(documentId)).use { c ->
-                    if (!c.moveToFirst()) {
-                        db.execSQL(
-                            "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                            arrayOf(documentId, documentId, "code", "", "справочный текст", "pack")
-                        )
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "version" -> version = reader.nextInt()
+                    "label" -> label = reader.nextStringOrEmpty()
+                    "documents" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            upsertDocument(db, reader)
+                            docCount++
+                        }
+                        reader.endArray()
                     }
+                    "articles" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            upsertArticle(db, reader)
+                            artCount++
+                        }
+                        reader.endArray()
+                    }
+                    else -> reader.skipValue()
                 }
-                val ordinal = o.optInt("ordinal", i)
-                val number = o.optString("number", "")
-                val title = if (o.isNull("title")) null else o.optString("title")
-                val body = o.optString("body", "")
-                // UPDATE first: REPLACE deletes and recreates the row, running delete
-                // triggers and potentially breaking future foreign-key dependents.
-                val updated = db.compileStatement(
-                    "UPDATE articles SET document_id=?,ordinal=?,number=?,title=?,body=? WHERE id=?"
-                ).use { st ->
-                    st.bindString(1, documentId)
-                    st.bindLong(2, ordinal.toLong())
-                    st.bindString(3, number)
-                    if (title == null) st.bindNull(4) else st.bindString(4, title)
-                    st.bindString(5, body)
-                    st.bindString(6, id)
-                    st.executeUpdateDelete()
-                }
-                if (updated == 0) {
-                    db.execSQL(
-                        "INSERT INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
-                        arrayOf(id, documentId, ordinal, number, title, body)
-                    )
-                }
-                artCount++
             }
+            reader.endObject()
+            require(artCount > 0) { "Пакет не содержит статей" }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            reader.close()
         }
 
         if (version > 0) setInstalledPack(version, installedLabelOverride ?: label)
         return PackImportResult(version, label, docCount, artCount)
     }
+
+    private fun upsertDocument(db: SQLiteDatabase, reader: JsonReader) {
+        var id = ""
+        var title = ""
+        var type = "code"
+        var number = ""
+        var legalStatus = "справочный текст"
+        var verification = "pack"
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "id" -> id = reader.nextString()
+                "title" -> title = reader.nextStringOrEmpty()
+                "document_type" -> type = reader.nextStringOrEmpty()
+                "number" -> number = reader.nextStringOrEmpty()
+                "legal_status" -> legalStatus = reader.nextStringOrEmpty()
+                "verification_status" -> verification = reader.nextStringOrEmpty()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        require(id.isNotEmpty()) { "Документ без id" }
+        if (title.isEmpty()) title = id
+        // UPDATE then INSERT — avoids CASCADE delete of articles (ZAK-07)
+        val updated = db.compileStatement(
+            "UPDATE documents SET title=?,document_type=?,number=?,legal_status=?,verification_status=? WHERE id=?"
+        ).use { st ->
+            st.bindString(1, title)
+            st.bindString(2, type)
+            st.bindString(3, number)
+            st.bindString(4, legalStatus)
+            st.bindString(5, verification)
+            st.bindString(6, id)
+            st.executeUpdateDelete()
+        }
+        if (updated == 0) {
+            db.execSQL(
+                "INSERT INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
+                arrayOf(id, title, type, number, legalStatus, verification)
+            )
+        }
+    }
+
+    private fun upsertArticle(db: SQLiteDatabase, reader: JsonReader) {
+        var id = ""
+        var documentId = ""
+        var ordinal = 0
+        var number = ""
+        var title: String? = null
+        var body = ""
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "id" -> id = reader.nextString()
+                "document_id" -> documentId = reader.nextString()
+                "ordinal" -> ordinal = reader.nextInt()
+                "number" -> number = reader.nextStringOrEmpty()
+                "title" -> title = if (reader.peek() == JsonToken.NULL) {
+                    reader.nextNull()
+                    null
+                } else {
+                    reader.nextString()
+                }
+                "body" -> body = reader.nextString()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        require(id.isNotEmpty() && documentId.isNotEmpty()) { "Статья без id или document_id" }
+        db.rawQuery("SELECT 1 FROM documents WHERE id=? LIMIT 1", arrayOf(documentId)).use { c ->
+            if (!c.moveToFirst()) {
+                db.execSQL(
+                    "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
+                    arrayOf(documentId, documentId, "code", "", "справочный текст", "pack")
+                )
+            }
+        }
+        // UPDATE first: REPLACE deletes and recreates the row, running delete
+        // triggers and potentially breaking future foreign-key dependents.
+        val updated = db.compileStatement(
+            "UPDATE articles SET document_id=?,ordinal=?,number=?,title=?,body=? WHERE id=?"
+        ).use { st ->
+            st.bindString(1, documentId)
+            st.bindLong(2, ordinal.toLong())
+            st.bindString(3, number)
+            if (title == null) st.bindNull(4) else st.bindString(4, title)
+            st.bindString(5, body)
+            st.bindString(6, id)
+            st.executeUpdateDelete()
+        }
+        if (updated == 0) {
+            db.execSQL(
+                "INSERT INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
+                arrayOf(id, documentId, ordinal, number, title, body)
+            )
+        }
+    }
+}
+
+private fun JsonReader.nextStringOrEmpty(): String =
+    if (peek() == JsonToken.NULL) {
+        nextNull()
+        ""
+    } else {
+        nextString()
+    }
+
+// Packs may be plain JSON or gzip (published size is ~8x smaller).
+internal fun maybeGunzip(input: InputStream): InputStream {
+    val buffered = BufferedInputStream(input)
+    buffered.mark(2)
+    val magic = ByteArray(2)
+    var read = 0
+    while (read < 2) {
+        val n = buffered.read(magic, read, 2 - read)
+        if (n < 0) break
+        read += n
+    }
+    buffered.reset()
+    val gzipped = read == 2 && magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte()
+    return if (gzipped) GZIPInputStream(buffered) else buffered
 }

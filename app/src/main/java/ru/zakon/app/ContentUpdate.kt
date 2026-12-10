@@ -38,8 +38,10 @@ private fun sha256Hex(bytes: ByteArray): String {
     return dig.joinToString("") { "%02x".format(it) }
 }
 
-private const val MAX_PACK_BYTES = 40 * 1024 * 1024 // 40 MB
-private const val MAX_LOCAL_IMPORT_BYTES = 40 * 1024 * 1024 // 40 MB
+// shortcut: a plain JSON pack must stay under 64 MiB; publish pack.json.gz (already
+// supported client-side) once the full code base outgrows it.
+private const val MAX_PACK_BYTES = 64 * 1024 * 1024
+private const val MAX_LOCAL_IMPORT_BYTES = 64 * 1024 * 1024
 private const val MAX_CONTENT_REDIRECTS = 4
 
 internal fun isAllowedContentUrl(value: String): Boolean = try {
@@ -53,7 +55,7 @@ internal fun isAllowedContentUrl(value: String): Boolean = try {
     false
 }
 
-internal fun readLimitedText(input: java.io.InputStream, maxBytes: Int): String {
+internal fun readLimitedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
     val output = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     var total = 0
@@ -61,10 +63,10 @@ internal fun readLimitedText(input: java.io.InputStream, maxBytes: Int): String 
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "Файл превышает допустимый размер 40 МБ" }
+        require(total <= maxBytes) { "Файл превышает допустимый размер ${maxBytes / (1024 * 1024)} МБ" }
         output.write(buffer, 0, count)
     }
-    return output.toString(Charsets.UTF_8.name())
+    return output.toByteArray()
 }
 
 private fun httpGetBytes(
@@ -175,7 +177,7 @@ private fun ContentUpdateSection(store: LegalStore) {
                     val packBytes = httpGetBytes(packUrl)
                     val actual = sha256Hex(packBytes)
                     if (actual != expectedSha) error("SHA-256 не совпал")
-                    val imported = store.importPackJson(String(packBytes, Charsets.UTF_8), requireNewer = false)
+                    val imported = store.importPackStream(packBytes.inputStream())
                     serverLabel to "Обновлено: v${imported.version}. Статей: ${imported.articlesUpserted}"
                 }
                 remoteInfo = resultMsg.first
@@ -228,15 +230,14 @@ private fun ContentUpdateSection(store: LegalStore) {
                     status = null
                     scope.launch {
                         try {
-                            val text = withContext(Dispatchers.IO) {
+                            val bytes = withContext(Dispatchers.IO) {
                                 context.contentResolver.openInputStream(uri)?.use {
-                                    readLimitedText(it, MAX_LOCAL_IMPORT_BYTES)
+                                    readLimitedBytes(it, MAX_LOCAL_IMPORT_BYTES)
                                 } ?: error("Не удалось прочитать файл")
                             }
                             val result = withContext(Dispatchers.IO) {
-                                store.importPackJson(
-                                    text,
-                                    requireNewer = false,
+                                store.importPackStream(
+                                    bytes.inputStream(),
                                     installedLabelOverride = "Локальный импорт (не проверен)"
                                 )
                             }

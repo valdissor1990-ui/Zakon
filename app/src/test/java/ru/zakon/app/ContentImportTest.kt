@@ -12,14 +12,14 @@ class ContentImportTest {
         val input = "Закон".toByteArray(Charsets.UTF_8)
         assertEquals(
             "Закон",
-            readLimitedText(ByteArrayInputStream(input), input.size)
+            String(readLimitedBytes(ByteArrayInputStream(input), input.size), Charsets.UTF_8)
         )
     }
 
     @Test
     fun rejectsInputLargerThanConfiguredLimit() {
         val error = runCatching {
-            readLimitedText(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)), 4)
+            readLimitedBytes(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)), 4)
         }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
@@ -29,8 +29,19 @@ class ContentImportTest {
     fun acceptsInputExactlyAtLimit() {
         assertEquals(
             "1234",
-            readLimitedText(ByteArrayInputStream("1234".toByteArray()), 4)
+            String(readLimitedBytes(ByteArrayInputStream("1234".toByteArray()), 4), Charsets.UTF_8)
         )
+    }
+
+    @Test
+    fun detectsGzipAndPlainPackStreams() {
+        val plain = "{\"version\":1}".toByteArray(Charsets.UTF_8)
+        val gz = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.GZIPOutputStream(out).use { it.write(plain) }
+        }.toByteArray()
+
+        assertEquals("{\"version\":1}", maybeGunzip(plain.inputStream()).readBytes().toString(Charsets.UTF_8))
+        assertEquals("{\"version\":1}", maybeGunzip(gz.inputStream()).readBytes().toString(Charsets.UTF_8))
     }
 
     @Test
