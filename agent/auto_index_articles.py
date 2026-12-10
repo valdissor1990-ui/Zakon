@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTICLE_RE = re.compile(
-    r"(?m)^[ \t]*(Статья[ \t]+(?:\d+(?:\.\d+)*|[0-9]+(?:\s*[¹²³⁴⁵⁶⁷⁸⁹⁰])?))"
+    r"(?m)^[ \t]*(Статья[ \t]+(?:\d+(?:\.\d+)*(?:-\d+)*|[0-9]+(?:\s*[¹²³⁴⁵⁶⁷⁸⁹⁰])?))"
     r"(?:[ \t]*[.\u2014:\u2013-]?[ \t]*(.*))?$",
     re.IGNORECASE,
 )

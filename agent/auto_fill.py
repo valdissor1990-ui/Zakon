@@ -221,7 +221,7 @@ def build_document_from_index(index_path: Path, text_path: Path, meta: dict, sou
         "primary_source_key": source["key"],
         "source_revision": meta.get("source_revision", "per capture"),
         "verified_at": now[:10],
-        "verification_status": "approved",
+        "verification_status": "single_source",
         "text_sha256": text_sha,
         "source_checks": [{
             "source_key": source["key"],
@@ -263,6 +263,15 @@ def step_records(indexed_keys: list[str]) -> int:
         if not index_path.is_file() or not text_path.is_file():
             continue
         doc = build_document_from_index(index_path, text_path, meta, source)
+        old_doc = docs_by_id.get(doc["id"])
+        if (
+            old_doc
+            and old_doc.get("text_sha256") == doc["text_sha256"]
+            and old_doc.get("verification_status") == doc["verification_status"]
+        ):
+            # Keep verified_at/source_checks so unchanged content stays byte-identical
+            # and the daily workflow does not commit a 21 MB records.json rewrite.
+            doc = old_doc
         docs_by_id[doc["id"]] = doc
         sources_out[key] = {
             "key": key,
@@ -279,12 +288,23 @@ def step_records(indexed_keys: list[str]) -> int:
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     documents = list(docs_by_id.values())
+    previous_release = existing.get("release", {})
+    content_digest = hashlib.sha256(
+        json.dumps(documents, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    previous_digest = hashlib.sha256(
+        json.dumps(existing.get("documents", []), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    content_changed = content_digest != previous_digest
     records = {
         "release": {
-            "version": existing.get("release", {}).get("version") or "0.2.0-auto",
-            "version_code": int(existing.get("release", {}).get("version_code") or 8),
-            "created_at": now,
-            "effective_as_of": now[:10],
+            "version": previous_release.get("version") or "0.2.0-auto",
+            "version_code": int(previous_release.get("version_code") or 8),
+            "created_at": now if content_changed or not previous_release else previous_release.get("created_at", now),
+            "effective_as_of": (
+                now[:10] if content_changed or not previous_release
+                else previous_release.get("effective_as_of", now[:10])
+            ),
             "notes": (
                 "Auto-filled from official Minjust captures (single-source policy). "
                 "Some DOCX files may lag the current amendment state; "

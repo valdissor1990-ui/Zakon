@@ -31,8 +31,8 @@ APP_DOCUMENT_IDS = {
 }
 
 # Records use verification_status approved under the single-source policy.
-# Keep that provenance visible in the app instead of claiming a cross-check.
-PACK_VERIFICATION_STATUS = "minjust_single_source"
+# Mirror the schema value so the app shows provenance instead of a fake cross-check.
+PACK_VERIFICATION_STATUS = "single_source"
 PACK_LEGAL_STATUS = "действует"
 
 
@@ -125,18 +125,25 @@ def main() -> int:
     pack = {"version": version, "label": label, "documents": documents, "articles": articles}
     args.output.mkdir(parents=True, exist_ok=True)
     pack_path = args.output / "pack.json"
-    pack_path.write_text(json.dumps(pack, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    pack_path.write_text(
+        json.dumps(pack, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
     pack_sha = hashlib.sha256(pack_path.read_bytes()).hexdigest()
+    pack_url = f"{args.pack_url}?v={version}"
     manifest = {
         "version": version,
         "label": label,
-        "pack_url": args.pack_url,
+        "pack_url": pack_url,
         "sha256": pack_sha,
         "note": "Тексты из официальных файлов Минюста России (один источник). Перекрёстная сверка не выполнена; актуальность редакции см. source_revision в records.json.",
     }
     (args.output / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     print(f"pack v{version}: {len(documents)} documents, {len(articles)} articles -> {pack_path}")
     print(f"manifest sha256={pack_sha}")

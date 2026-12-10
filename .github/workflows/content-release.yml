@@ -62,11 +62,11 @@ jobs:
       - name: Add reviewer instructions
         run: |
           {
-            echo "## Правовая база — кандидат выпуска"
+            echo "## РџСЂР°РІРѕРІР°СЏ Р±Р°Р·Р° вЂ” РєР°РЅРґРёРґР°С‚ РІС‹РїСѓСЃРєР°"
             echo ""
-            echo "Сформирован черновой SQLite-пакет. Он ещё не опубликован и не имеет статуса validated."
-            echo "Перед одобрением проверьте артефакт **legal-content-candidate** в этом запуске Actions."
-            echo "После этого отдельная job ожидает подтверждения в GitHub Environment legal-content-approval."
+            echo "РЎС„РѕСЂРјРёСЂРѕРІР°РЅ С‡РµСЂРЅРѕРІРѕР№ SQLite-РїР°РєРµС‚. РћРЅ РµС‰С‘ РЅРµ РѕРїСѓР±Р»РёРєРѕРІР°РЅ Рё РЅРµ РёРјРµРµС‚ СЃС‚Р°С‚СѓСЃР° validated."
+            echo "РџРµСЂРµРґ РѕРґРѕР±СЂРµРЅРёРµРј РїСЂРѕРІРµСЂСЊС‚Рµ Р°СЂС‚РµС„Р°РєС‚ **legal-content-candidate** РІ СЌС‚РѕРј Р·Р°РїСѓСЃРєРµ Actions."
+            echo "РџРѕСЃР»Рµ СЌС‚РѕРіРѕ РѕС‚РґРµР»СЊРЅР°СЏ job РѕР¶РёРґР°РµС‚ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёСЏ РІ GitHub Environment legal-content-approval."
           } >> "$GITHUB_STEP_SUMMARY"
 
   approve-and-publish:
@@ -137,7 +137,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PREVIOUS_MANIFEST="content/updates/manifest.json"
+          PREVIOUS_MANIFEST="content/updates/release-manifest.json"
           if [ ! -f "$PREVIOUS_MANIFEST" ]; then
             echo "No previous manifest; this will be a full database release."
             exit 0
@@ -218,12 +218,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: content-${{ inputs.release_version }}
-          name: "ЗаконЪ — база знаний ${{ inputs.release_version }}"
+          name: "Р—Р°РєРѕРЅРЄ вЂ” Р±Р°Р·Р° Р·РЅР°РЅРёР№ ${{ inputs.release_version }}"
           body: |
-            Независимый выпуск правовой базы ЗаконЪ.
-            Версия приложения не изменяется.
-            Кандидат собран и проверен до ручного approval; публикация разрешена только после подтверждения через environment legal-content-approval.
-            Если предыдущая база доступна, в выпуск также включён пакет обновления-дельты.
+            РќРµР·Р°РІРёСЃРёРјС‹Р№ РІС‹РїСѓСЃРє РїСЂР°РІРѕРІРѕР№ Р±Р°Р·С‹ Р—Р°РєРѕРЅРЄ.
+            Р’РµСЂСЃРёСЏ РїСЂРёР»РѕР¶РµРЅРёСЏ РЅРµ РёР·РјРµРЅСЏРµС‚СЃСЏ.
+            РљР°РЅРґРёРґР°С‚ СЃРѕР±СЂР°РЅ Рё РїСЂРѕРІРµСЂРµРЅ РґРѕ СЂСѓС‡РЅРѕРіРѕ approval; РїСѓР±Р»РёРєР°С†РёСЏ СЂР°Р·СЂРµС€РµРЅР° С‚РѕР»СЊРєРѕ РїРѕСЃР»Рµ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёСЏ С‡РµСЂРµР· environment legal-content-approval.
+            Р•СЃР»Рё РїСЂРµРґС‹РґСѓС‰Р°СЏ Р±Р°Р·Р° РґРѕСЃС‚СѓРїРЅР°, РІ РІС‹РїСѓСЃРє С‚Р°РєР¶Рµ РІРєР»СЋС‡С‘РЅ РїР°РєРµС‚ РѕР±РЅРѕРІР»РµРЅРёСЏ-РґРµР»СЊС‚С‹.
           files: dist/content/*
           fail_on_unmatched_files: true
           make_latest: false
@@ -232,9 +232,9 @@ jobs:
       - name: Publish current manifest
         run: |
           set -euo pipefail
-          cp dist/content/manifest.json content/updates/manifest.json
+          cp dist/content/manifest.json content/updates/release-manifest.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add content/updates/manifest.json
+          git add content/updates/release-manifest.json
           git commit -m "Publish legal content manifest ${{ inputs.release_version }}"
           git push origin HEAD:main

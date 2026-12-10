@@ -86,8 +86,8 @@ def build(records_path: Path, output_dir: Path) -> None:
             raise ValueError(f"{doc_id}: a checked source is not captured")
         if any(item.get("status") != "match" for item in checks):
             raise ValueError(f"{doc_id}: source mismatch/unavailability blocks release")
-        if doc.get("verification_status") != "approved":
-            raise ValueError(f"{doc_id}: document must be manually approved before database build")
+        if doc.get("verification_status") not in ("approved", "single_source"):
+            raise ValueError(f"{doc_id}: document must be approved or explicitly single_source before database build")
         articles = sorted(doc.get("articles", []), key=lambda a: int(a.get("ordinal", 0)))
         if not articles:
             raise ValueError(f"{doc_id}: document has no articles")
@@ -106,7 +106,7 @@ def build(records_path: Path, output_dir: Path) -> None:
             (doc_id, doc["title"], doc["document_type"], doc.get("number",""), doc.get("adopted_at"),
              doc.get("published_at"), doc.get("effective_from"), doc.get("effective_to"),
              doc["legal_status"], doc.get("jurisdiction","RU"), source_ids[primary_key],
-             doc.get("source_revision"), doc.get("verified_at"), "approved", doc["text_sha256"])
+             doc.get("source_revision"), doc.get("verified_at"), doc["verification_status"], doc["text_sha256"])
         )
         for item in checks:
             db.execute(

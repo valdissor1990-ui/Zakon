@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INTAKE = ROOT / "content" / "intake" / "source-requests.json"
 NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 ARTICLE_RE = re.compile(
-    r"(?m)^[ \t]*(Статья[ \t]+(?:\d+(?:\.\d+)*|[0-9]+(?:\s*[¹²³⁴⁵⁶⁷⁸⁹⁰])?))"
+    r"(?m)^[ \t]*(Статья[ \t]+(?:\d+(?:\.\d+)*(?:-\d+)*|[0-9]+(?:\s*[¹²³⁴⁵⁶⁷⁸⁹⁰])?))"
     r"(?:[ \t]*[.\u2014:\u2013-]?[ \t]*(.*))?$", re.IGNORECASE
 )
 
@@ -227,7 +227,12 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "content" / "extracted")
     args = parser.parse_args()
     data = json.loads(args.intake.read_text(encoding="utf-8"))
-    report = {"status": "review_only", "warning": "Extraction is not legal verification or approval.", "sources": []}
+    report = {
+        "status": "review_only",
+        "warning": "Extraction is not legal verification or approval.",
+        "sources": [],
+        "failures": [],
+    }
     for source in data.get("sources", []):
         if source.get("capture_status") != "captured":
             continue
@@ -235,46 +240,54 @@ def main():
         if kind not in ("official_consolidated_text_docx", "official_consolidated_text_rtf"):
             continue
         key = source["key"]
-        path = args.evidence / key / source["evidence_file"]
-        payload = path.read_bytes()
-        digest = hashlib.sha256(payload).hexdigest()
-        if digest != source.get("sha256"):
-            raise SystemExit(f"{key}: source checksum mismatch")
-        if len(payload) != source.get("byte_length"):
-            raise SystemExit(f"{key}: source byte length mismatch")
-        text = docx_text(payload) if kind.endswith("_docx") else rtf_text(payload)
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        text = "\n".join(line.rstrip() for line in text.splitlines()).strip() + "\n"
-        articles = article_index(text)
-        if len(text) < 1000:
-            raise SystemExit(f"{key}: suspiciously short extraction ({len(text)} chars)")
-        if len(articles) < 2:
-            raise SystemExit(f"{key}: too few article headings detected ({len(articles)}); manual format review required")
-        args.output.mkdir(parents=True, exist_ok=True)
-        target = args.output / f"{key}.txt"
-        target.write_text(text, encoding="utf-8")
-        extracted_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        review_index_path = args.output / f"{key}.article-index.json"
-        refresh_review_index(review_index_path, source, target.name, extracted_hash, text, articles)
-        source["legal_text_extraction_performed"] = True
-        source["extracted_candidate_file"] = target.name
-        source["extracted_candidate_sha256"] = extracted_hash
-        source["article_heading_candidates"] = len(articles)
-        report["sources"].append({
-            "source_key": key, "source_sha256": digest, "source_bytes": len(payload),
-            "retrieved_at": source.get("retrieved_at"), "official_url": source.get("official_url"),
-            "extracted_file": target.name, "extracted_sha256": extracted_hash,
-            "characters": len(text), "article_heading_candidates": len(articles),
-            "first_headings": [row["number_heading"] for row in articles[:5]],
-            "last_headings": [row["number_heading"] for row in articles[-5:]],
-            "status": "extracted_candidate_not_verified"
-        })
-        print(f"EXTRACTED {key}: {len(text)} chars; {len(articles)} article heading candidates")
-    if not report["sources"]:
-        raise SystemExit("No captured DOCX/RTF sources available for extraction")
+        try:
+            path = args.evidence / key / source["evidence_file"]
+            payload = path.read_bytes()
+            digest = hashlib.sha256(payload).hexdigest()
+            if digest != source.get("sha256"):
+                raise SystemExit(f"{key}: source checksum mismatch")
+            if len(payload) != source.get("byte_length"):
+                raise SystemExit(f"{key}: source byte length mismatch")
+            text = docx_text(payload) if kind.endswith("_docx") else rtf_text(payload)
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
+            text = "\n".join(line.rstrip() for line in text.splitlines()).strip() + "\n"
+            articles = article_index(text)
+            if len(text) < 1000:
+                raise SystemExit(f"{key}: suspiciously short extraction ({len(text)} chars)")
+            if len(articles) < 2:
+                raise SystemExit(f"{key}: too few article headings detected ({len(articles)}); manual format review required")
+            args.output.mkdir(parents=True, exist_ok=True)
+            target = args.output / f"{key}.txt"
+            target.write_text(text, encoding="utf-8", newline="\n")
+            extracted_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            review_index_path = args.output / f"{key}.article-index.json"
+            refresh_review_index(review_index_path, source, target.name, extracted_hash, text, articles)
+            source["legal_text_extraction_performed"] = True
+            source["extracted_candidate_file"] = target.name
+            source["extracted_candidate_sha256"] = extracted_hash
+            source["article_heading_candidates"] = len(articles)
+            report["sources"].append({
+                "source_key": key, "source_sha256": digest, "source_bytes": len(payload),
+                "retrieved_at": source.get("retrieved_at"), "official_url": source.get("official_url"),
+                "extracted_file": target.name, "extracted_sha256": extracted_hash,
+                "characters": len(text), "article_heading_candidates": len(articles),
+                "first_headings": [row["number_heading"] for row in articles[:5]],
+                "last_headings": [row["number_heading"] for row in articles[-5:]],
+                "status": "extracted_candidate_not_verified"
+            })
+            print(f"EXTRACTED {key}: {len(text)} chars; {len(articles)} article heading candidates")
+        except (SystemExit, OSError, ValueError) as error:
+            # One broken capture must not block extraction of the remaining sources.
+            report["failures"].append({"source_key": key, "error": str(error)})
+            print(f"EXTRACT FAILED {key}: {error}")
+    args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "extraction-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     args.intake.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if not report["sources"]:
+        raise SystemExit("No captured DOCX/RTF sources available for extraction")
+    if report["failures"]:
+        print(f"Extraction completed with {len(report['failures'])} failure(s)")
     print("Extraction complete. No legal records or SQLite database were changed.")
 
 if __name__ == "__main__":

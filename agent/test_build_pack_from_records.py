@@ -37,7 +37,7 @@ class BuildPackTests(unittest.TestCase):
             _, (documents, articles), unchanged = build_pack_from_records.build(path, None)
         self.assertFalse(unchanged)
         self.assertEqual("const", documents[0]["id"])
-        self.assertEqual("minjust_single_source", documents[0]["verification_status"])
+        self.assertEqual("single_source", documents[0]["verification_status"])
         self.assertEqual(["const-1", "const-1-2"], [a["id"] for a in articles])
         self.assertEqual(["const", "const"], [a["document_id"] for a in articles])
 
