@@ -63,9 +63,17 @@ jobs:
           if [ "${{ inputs.skip_database }}" = "true" ]; then
             ARGS+=(--skip-database)
           fi
+          set +e
           python agent/auto_fill.py "${ARGS[@]}"
+          rc=$?
+          set -e
+          echo "AUTO_FILL_RC=$rc" >> "$GITHUB_ENV"
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning::auto_fill.py exited with code $rc"
+          fi
 
       - name: Commit pipeline artifacts
+        if: always()
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -91,6 +99,7 @@ jobs:
           exit 1
 
       - name: Publish app content pack to main
+        if: env.AUTO_FILL_RC == '0'
         run: |
           set -euo pipefail
           if [ ! -f content/updates/pack.json ]; then
@@ -132,6 +141,14 @@ jobs:
           fi
           git commit -m "content: publish app pack v$NEXT_VERSION ($(date -u +%Y-%m-%d))"
           git push origin HEAD:main
+
+      - name: Fail on pipeline errors
+        if: always()
+        run: |
+          if [ "${AUTO_FILL_RC:-0}" != "0" ]; then
+            echo "::error::auto-fill pipeline failed with code $AUTO_FILL_RC"
+            exit 1
+          fi
 
       - name: Upload draft content package
         if: always()

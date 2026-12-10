@@ -9,6 +9,7 @@
 
     <application
         android:allowBackup="false"
+        android:largeHeap="true"
         android:label="ЗаконЪ"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
