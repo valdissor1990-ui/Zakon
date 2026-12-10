@@ -6,7 +6,7 @@ param(
     [string]$Worktree = (Join-Path (Split-Path -Parent $Repo) 'Zakon-content-autofill')
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $branch = 'content/single-source-fill'
 $logDir = Join-Path $env:LOCALAPPDATA 'Zakon'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -18,9 +18,11 @@ function Write-Log([string]$message) {
 }
 
 function Invoke-Step([string]$exe, [string[]]$arguments) {
-    & $exe @arguments 2>&1 | ForEach-Object { Write-Log $_ }
-    if ($LASTEXITCODE -ne 0) {
-        throw "$exe $($arguments -join ' ') failed with exit code $LASTEXITCODE"
+    $output = & $exe @arguments 2>&1
+    $code = $LASTEXITCODE
+    foreach ($line in $output) { Write-Log ([string]$line) }
+    if ($code -ne 0) {
+        throw "$exe $($arguments -join ' ') failed with exit code $code"
     }
 }
 
