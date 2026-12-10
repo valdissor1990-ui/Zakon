@@ -1,0 +1,21 @@
+{
+  "source_key": "api_uik",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:58:17Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1177101,
+  "sha256": "9eb4763bacc5e1cec5d932a59d3ce652bf69b74fb8e7497cdf9b7b8eefb05f76",
+  "evidence_file": "9eb4763bacc5e1cec5d932a59d3ce652bf69b74fb8e7497cdf9b7b8eefb05f76.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "f0904e7fce97c17e1ba06325c07a2b8c89694d2c3d375d30e7cc98a17730dec9",
+  "raw_response_bytes": 4031721,
+  "document_id": "C665B633-E90F-4F5E-AEA3-70799345DBC7",
+  "document_name": "УГОЛОВНО-ИСПОЛНИТЕЛЬНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "1-ФЗ",
+  "document_edition": "Редакция №121 от 23.03.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199700070 от 08.01.1997"
+}

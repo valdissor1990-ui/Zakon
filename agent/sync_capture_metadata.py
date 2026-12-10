@@ -47,6 +47,9 @@ def sync(records_path: Path, report_path: Path, evidence_root: Path) -> tuple[in
         key = source.get("key")
         if not isinstance(key, str) or not SAFE_KEY.fullmatch(key):
             raise ValueError("Intake source contains an invalid key")
+        # API captures reconcile their own evidence; this report is HTTP-only.
+        if source.get("capture_adapter") == "minjust_search_api":
+            continue
         result = by_key.get(key)
         if result is None:
             source["capture_status"] = "failed"

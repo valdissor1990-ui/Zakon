@@ -1,0 +1,21 @@
+{
+  "source_key": "api_upk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:53:43Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 3626557,
+  "sha256": "d6620bc20959fa41f1821f22405d02bb3ec874e41a6b78bafc6c81c11f4c6c3b",
+  "evidence_file": "d6620bc20959fa41f1821f22405d02bb3ec874e41a6b78bafc6c81c11f4c6c3b.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "b65a8743d109f87741a541196bc4d4025f5f155427d7b73c8d7fb520705d05e8",
+  "raw_response_bytes": 12150414,
+  "document_id": "C311A7BD-3878-4644-BB9C-5FA90F999B5E",
+  "document_name": "УГОЛОВНО-ПРОЦЕССУАЛЬНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "174-ФЗ",
+  "document_edition": "Редакция №353 от 26.07.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200102314 от 18.12.2001"
+}

@@ -1,7 +1,7 @@
 {
-  "version": 8,
-  "label": "2026-12-10: 6 документов, 2582 статей (Минюст, один источник)",
-  "pack_url": "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/main/content/updates/pack.json?v=8",
-  "sha256": "a104d4f0bbc20c115f87094c184ce318481fd0f153f3b995e417ef727eda50a2",
+  "version": 11,
+  "label": "2026-12-10: 22 документов, 9355 статей (Минюст, один источник)",
+  "pack_url": "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/main/content/updates/pack.json?v=11",
+  "sha256": "fa7404f45139b66fcf2829c0d7bca0a6feb2bb2cef1cad4dd2f3d4c3bc535811",
   "note": "Тексты из официальных файлов Минюста России (один источник). Перекрёстная сверка не выполнена; актуальность редакции см. source_revision в records.json."
 }

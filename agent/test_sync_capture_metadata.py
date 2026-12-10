@@ -47,6 +47,28 @@ class SyncCaptureMetadataTests(unittest.TestCase):
             self.assertNotIn("extracted_candidate_sha256", data["sources"][0])
 
 
+    def test_leaves_api_sources_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records, report, evidence, _ = self.fixture(root)
+            data = json.loads(records.read_text(encoding="utf-8"))
+            data["sources"].append({
+                "key": "api_gk_part_1",
+                "capture_adapter": "minjust_search_api",
+                "official_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+                "capture_status": "captured",
+                "sha256": "c" * 64,
+            })
+            records.write_text(json.dumps(data), encoding="utf-8")
+
+            captured, failed = sync(records, report, evidence)
+
+            data = json.loads(records.read_text(encoding="utf-8"))
+            api = next(source for source in data["sources"] if source["key"] == "api_gk_part_1")
+            self.assertEqual((captured, failed), (1, 0))
+            self.assertEqual("captured", api["capture_status"])
+            self.assertEqual("c" * 64, api["sha256"])
+
     def test_preserves_extraction_only_when_source_hash_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,0 +1,21 @@
+{
+  "source_key": "api_vk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:57:05Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 472076,
+  "sha256": "5a62acdd8b661fd7786edce60c5a9e1291d3a15e83346e56f39f0bde4a54e11c",
+  "evidence_file": "5a62acdd8b661fd7786edce60c5a9e1291d3a15e83346e56f39f0bde4a54e11c.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "ab34754cf175d64d3a397a1922776e3ec472cd7a2ab983a74e9a433b82bf0b6a",
+  "raw_response_bytes": 1611118,
+  "document_id": "0040F7A8-9A0D-4E71-BA36-B348C3CFE439",
+  "document_name": "Водный кодекс Российской Федерации",
+  "document_number": "74-ФЗ",
+  "document_edition": "Редакция №70 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200601532 от 03.06.2006"
+}

@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,58 @@ ARTICLE_RE = re.compile(
     r"(?:[ \t]*[.\u2014:\u2013-]?[ \t]*(.*))?$",
     re.IGNORECASE,
 )
+MONTHS = {
+    "января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6,
+    "июля": 7, "августа": 8, "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12,
+}
+FUTURE_RE = re.compile(r"вступ\w*\s+в\s+силу\s+с\s+(\d{1,2})\s+([а-яё]+)\s+(\d{4})", re.IGNORECASE)
+
+
+def is_future_edition(block: str, today: date) -> bool:
+    """True when the block is the portal's not-yet-effective duplicate."""
+    head = block[:800]
+    if "новой ред" not in head.lower():
+        return False
+    match = FUTURE_RE.search(head)
+    if not match:
+        return False
+    month = MONTHS.get(match.group(2).lower())
+    if not month:
+        return False
+    try:
+        return date(int(match.group(3)), month, int(match.group(1))) > today
+    except ValueError:
+        return False
+
+
+def select_current(blocks: list[dict], today: date) -> tuple[list[dict], list[dict]]:
+    """Keep one current text per article number.
+
+    The portal appends the newer edition after the older one.  Future editions
+    are dropped by their stated effective date; otherwise the last block wins.
+    """
+    groups: dict[str, list[dict]] = {}
+    for block in blocks:
+        groups.setdefault(block["number"], []).append(block)
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    for group in groups.values():
+        if len(group) == 1:
+            kept.append(group[0])
+            continue
+        current = [block for block in group if not block["future"]]
+        chosen = current[-1] if current else group[0]
+        kept.append(chosen)
+        for block in group:
+            if block is chosen:
+                continue
+            dropped.append({
+                "number": block["number"],
+                "ordinal": block["ordinal"],
+                "reason": "future_edition" if block["future"] else "superseded_duplicate",
+            })
+    kept.sort(key=lambda block: block["start"])
+    return kept, dropped
 
 
 def sha256_file(path: Path) -> str:
@@ -42,20 +95,31 @@ def build_index(
             f"{text_path}: too few article headings ({len(matches)}); refusing auto-index"
         )
 
-    articles = []
+    blocks = []
     for i, match in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         number_heading = match.group(1).strip()
         number = number_heading.split(None, 1)[1].strip() if " " in number_heading else number_heading
-        heading = (match.group(2) or "").strip()
-        body = text[match.start():end].strip()
-        articles.append({
+        block = text[match.start():end].strip()
+        blocks.append({
             "ordinal": i + 1,
             "number": number,
-            "heading": heading,
-            "start_char": match.start(),
-            "end_char": end,
-            "source_excerpt_characters": len(body),
+            "heading": (match.group(2) or "").strip(),
+            "start": match.start(),
+            "end": end,
+            "future": is_future_edition(block, date.today()),
+        })
+    blocks, dropped = select_current(blocks, date.today())
+
+    articles = []
+    for i, block in enumerate(blocks):
+        articles.append({
+            "ordinal": i + 1,
+            "number": block["number"],
+            "heading": block["heading"],
+            "start_char": block["start"],
+            "end_char": block["end"],
+            "source_excerpt_characters": block["end"] - block["start"],
             "numbered_item_line_candidates": 0,
             "lettered_item_line_candidates": 0,
             "third_party_annotation_marker_lines": [],
@@ -80,9 +144,11 @@ def build_index(
         },
         "extracted_text": {
             "characters": len(text),
+            "raw_article_heading_candidates": len(matches),
             "article_heading_candidates": len(articles),
             "annotation_marker_count": 0,
         },
+        "deduplicated_headings": dropped,
         "limitations": [
             "Boundaries detected automatically from Статья N headings in the captured official text.",
             "Does not certify completeness of amendments after the source revision date.",

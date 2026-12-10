@@ -1,0 +1,21 @@
+{
+  "source_key": "api_ktm",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:57:47Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1436857,
+  "sha256": "835fda6c9cad2b92f74f882c85133d97ce0135e332625ec6d351733909441b64",
+  "evidence_file": "835fda6c9cad2b92f74f882c85133d97ce0135e332625ec6d351733909441b64.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "a1a373bb6482ebbb8ea45bc97770a4e40b75652534ca40135a38edb8ff381098",
+  "raw_response_bytes": 4930299,
+  "document_id": "BFD78BDA-62AD-44E1-BB30-1EA843E604A7",
+  "document_name": "КОДЕКС ТОРГОВОГО МОРЕПЛАВАНИЯ РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "81-ФЗ",
+  "document_edition": "Редакция №66 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199901941 от 30.04.1999"
+}

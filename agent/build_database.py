@@ -111,6 +111,12 @@ def validate_source_evidence(source: dict, registry_source: dict) -> str:
         raise ValueError(f"Source {key}: retrieved_at must match the captured evidence metadata")
     if metadata.get("legal_text_extraction_performed") is not False:
         raise ValueError(f"Source {key}: raw evidence metadata must confirm no automatic legal-text extraction")
+    if "evidence_mode" in metadata:
+        if metadata["evidence_mode"] != "official_field_copy_no_rewrite":
+            raise ValueError(f"Source {key}: unsupported evidence mode")
+        if source.get("evidence_mode") != metadata["evidence_mode"]:
+            raise ValueError(f"Source {key}: records.json evidence mode differs from capture metadata")
+        require_hash(metadata.get("raw_response_sha256"), f"source {key} raw_response_sha256")
     return digest
 
 

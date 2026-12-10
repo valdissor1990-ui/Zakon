@@ -1,0 +1,21 @@
+{
+  "source_key": "api_air",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:57:33Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1525292,
+  "sha256": "578ddb372960117d6d3fcbebd452cb7e1e48ad65310402b5620b1dc0fe9e38bb",
+  "evidence_file": "578ddb372960117d6d3fcbebd452cb7e1e48ad65310402b5620b1dc0fe9e38bb.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "0ff9bc94efe16208ace8407a3dd553cc337f2867191904bc6c73ce86638a469e",
+  "raw_response_bytes": 5244584,
+  "document_id": "D0D41A30-4632-45B3-AB4D-7463EF3A7759",
+  "document_name": "ВОЗДУШНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "60-ФЗ",
+  "document_edition": "Редакция №87 от 25.05.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199701092 от 19.03.1997"
+}

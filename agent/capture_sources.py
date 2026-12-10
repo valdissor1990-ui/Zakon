@@ -172,9 +172,14 @@ def main() -> int:
 
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     records = json.loads(args.records.read_text(encoding="utf-8"))
-    sources = records.get("sources", [])
+    sources = [
+        source for source in records.get("sources", [])
+        if source.get("capture_adapter") != "minjust_search_api"
+        and source.get("capture_status") not in ("superseded", "archived", "disabled")
+    ]
     if not sources:
-        raise SystemExit("No source captures requested in records.sources")
+        print("No HTTP sources to capture.")
+        return 0
 
     captured = []
     seen_keys = set()

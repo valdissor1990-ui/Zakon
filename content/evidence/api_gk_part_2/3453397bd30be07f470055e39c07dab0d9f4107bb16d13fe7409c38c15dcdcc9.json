@@ -1,0 +1,21 @@
+{
+  "source_key": "api_gk_part_2",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:52:42Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1674150,
+  "sha256": "3453397bd30be07f470055e39c07dab0d9f4107bb16d13fe7409c38c15dcdcc9",
+  "evidence_file": "3453397bd30be07f470055e39c07dab0d9f4107bb16d13fe7409c38c15dcdcc9.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "cb465b0f006e465e15be48d38ac43e552d1e148466deedd80a74cd32a4a460fb",
+  "raw_response_bytes": 5802035,
+  "document_id": "63D77A7C-196B-40AD-BFE9-C9EDF20A9C93",
+  "document_name": "ГРАЖДАНСКИЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ. ЧАСТЬ ВТОРАЯ",
+  "document_number": "14-ФЗ",
+  "document_edition": "Редакция №87 от 24.06.2025",
+  "document_state": "Действующий",
+  "document_registration": "Р199600379 от 26.01.1996"
+}

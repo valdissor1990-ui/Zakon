@@ -1,0 +1,21 @@
+{
+  "source_key": "api_lk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:57:19Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1550760,
+  "sha256": "d6489a6ef6e4795a64640fd68f3d2d07134dcc3bfa270492e2b2cbca9d2de11f",
+  "evidence_file": "d6489a6ef6e4795a64640fd68f3d2d07134dcc3bfa270492e2b2cbca9d2de11f.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "e4486ebc85d149f5c7ed89b5d0bc8efacfdbb026f01d6ae63877f6f24f75ac04",
+  "raw_response_bytes": 5103253,
+  "document_id": "99249E7B-F9C8-4D12-B906-BB583B820A63",
+  "document_name": "Лесной кодекс Российской Федерации",
+  "document_number": "200-ФЗ",
+  "document_edition": "Редакция №80 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200603445 от 04.12.2006"
+}

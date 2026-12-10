@@ -1,0 +1,21 @@
+{
+  "source_key": "api_gpk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:53:57Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2028238,
+  "sha256": "f7028f935fe0aebf65cd333020ea9addcdebee813918db83e47035eaae4aa4c5",
+  "evidence_file": "f7028f935fe0aebf65cd333020ea9addcdebee813918db83e47035eaae4aa4c5.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "3559213596a5bb6b125b13f290a24f42d1ae76da92f52642aa638d63146cab4e",
+  "raw_response_bytes": 6908173,
+  "document_id": "EB4EF759-42EF-4C2D-B5FB-96E7213AC269",
+  "document_name": "Гражданский процессуальный кодекс Российской Федерации",
+  "document_number": "138-ФЗ",
+  "document_edition": "Редакция №135 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200205496 от 14.11.2002"
+}

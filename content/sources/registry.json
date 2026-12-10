@@ -52,6 +52,23 @@
       "operator_id": "minjust"
     },
     {
+      "id": "minjust_npa_search",
+      "name": "Поисковый портал Минюста России «Нормативные правовые акты»",
+      "url": "https://pravo-search.minjust.ru/",
+      "access_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+      "publisher": "Министерство юстиции Российской Федерации",
+      "role": "official_consolidated_text",
+      "authority": "official_minjust_state_portal",
+      "use_for": [
+        "consolidated_text",
+        "document_metadata",
+        "current_revision"
+      ],
+      "state_operated": true,
+      "system_id": "minjust_npa_portal",
+      "operator_id": "minjust"
+    },
+    {
       "id": "minjust_official_documents",
       "name": "Официальный сайт Минюста России — раздел документов",
       "url": "https://minjust.gov.ru/ru/documents/",

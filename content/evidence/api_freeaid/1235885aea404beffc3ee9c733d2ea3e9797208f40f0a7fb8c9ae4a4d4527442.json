@@ -1,0 +1,21 @@
+{
+  "source_key": "api_freeaid",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:58:43Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 249489,
+  "sha256": "1235885aea404beffc3ee9c733d2ea3e9797208f40f0a7fb8c9ae4a4d4527442",
+  "evidence_file": "1235885aea404beffc3ee9c733d2ea3e9797208f40f0a7fb8c9ae4a4d4527442.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "7d81a5ae8b844d5da1afce317512c9860cf16911b8b66386f944b72de108217d",
+  "raw_response_bytes": 841286,
+  "document_id": "1A1D8D9F-6A65-47E2-A412-9B077E8CD9BC",
+  "document_name": "О БЕСПЛАТНОЙ ЮРИДИЧЕСКОЙ ПОМОЩИ В РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "324-ФЗ",
+  "document_edition": "Редакция №19 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р201106535 от 21.11.2011"
+}

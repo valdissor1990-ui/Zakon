@@ -29,68 +29,56 @@ EXTRACTED = ROOT / "content" / "extracted"
 RECORDS = ROOT / "content" / "records" / "records.json"
 EVIDENCE = ROOT / "content" / "evidence"
 
-# Map source_key → document metadata for auto records
+# Map source_key → document metadata for auto records.
+def _document(record_id: str, title: str, number: str, adopted_at: str,
+              document_type: str = "code", **dates) -> dict:
+    return {
+        "id": record_id,
+        "title": title,
+        "document_type": document_type,
+        "number": number,
+        "adopted_at": adopted_at,
+        "published_at": dates.get("published_at"),
+        "effective_from": dates.get("effective_from"),
+        "source_revision": "per Minjust API capture",
+    }
+
+
 DOCUMENT_MAP = {
-    "advocacy_minjust_rtf": {
-        "id": "ru-advocacy-law",
-        "title": "Федеральный закон от 31.05.2002 № 63-ФЗ «Об адвокатской деятельности и адвокатуре в Российской Федерации»",
-        "document_type": "federal_law",
-        "number": "63-ФЗ",
-        "adopted_at": "2002-05-31",
-        "published_at": "2002-06-05",
-        "effective_from": "2002-07-01",
-        "source_revision": "red. per Minjust capture",
-    },
-    "constitution_minjust_rtf": {
-        "id": "ru-constitution",
-        "title": "Конституция Российской Федерации",
-        "document_type": "constitution",
-        "number": "",
-        "adopted_at": "1993-12-12",
-        "published_at": "1993-12-25",
-        "effective_from": "1993-12-25",
-        "source_revision": "per Minjust RTF capture",
-    },
-    "uk_minjust_docx": {
-        "id": "ru-criminal-code",
-        "title": "Уголовный кодекс Российской Федерации",
-        "document_type": "code",
-        "number": "63-ФЗ",
-        "adopted_at": "1996-06-13",
-        "published_at": "1996-06-18",
-        "effective_from": "1997-01-01",
-        "source_revision": "Minjust DOCX (file date may lag current law)",
-    },
-    "gpk_minjust_docx": {
-        "id": "ru-civil-procedure-code",
-        "title": "Гражданский процессуальный кодекс Российской Федерации",
-        "document_type": "code",
-        "number": "138-ФЗ",
-        "adopted_at": "2002-11-14",
-        "published_at": "2002-11-20",
-        "effective_from": "2003-02-01",
-        "source_revision": "Minjust DOCX (file date may lag current law)",
-    },
-    "koap_minjust_docx": {
-        "id": "ru-administrative-offences-code",
-        "title": "Кодекс Российской Федерации об административных правонарушениях",
-        "document_type": "code",
-        "number": "195-ФЗ",
-        "adopted_at": "2001-12-30",
-        "published_at": "2002-01-07",
-        "effective_from": "2002-07-01",
-        "source_revision": "Minjust DOCX (file date may lag current law)",
-    },
-    "kas_minjust_docx": {
-        "id": "ru-code-of-administrative-judicial-procedure",
-        "title": "Кодекс административного судопроизводства Российской Федерации",
-        "document_type": "code",
-        "number": "21-ФЗ",
-        "adopted_at": "2015-03-08",
-        "published_at": "2015-03-09",
-        "effective_from": "2015-09-15",
-        "source_revision": "Minjust DOCX (file date may lag current law)",
-    },
+    "api_gk_part_1": _document("ru-civil-code-part-1", "Гражданский кодекс Российской Федерации. Часть первая", "51-ФЗ", "1994-11-30"),
+    "api_gk_part_2": _document("ru-civil-code-part-2", "Гражданский кодекс Российской Федерации. Часть вторая", "14-ФЗ", "1996-01-26"),
+    "api_gk_part_3": _document("ru-civil-code-part-3", "Гражданский кодекс Российской Федерации. Часть третья", "146-ФЗ", "2001-11-26"),
+    "api_gk_part_4": _document("ru-civil-code-part-4", "Гражданский кодекс Российской Федерации. Часть четвертая", "230-ФЗ", "2006-12-18"),
+    "api_uk": _document("ru-criminal-code", "Уголовный кодекс Российской Федерации", "63-ФЗ", "1996-06-13",
+                        published_at="1996-06-18", effective_from="1997-01-01"),
+    "api_upk": _document("ru-criminal-procedure-code", "Уголовно-процессуальный кодекс Российской Федерации", "174-ФЗ", "2001-12-18"),
+    "api_gpk": _document("ru-civil-procedure-code", "Гражданский процессуальный кодекс Российской Федерации", "138-ФЗ", "2002-11-14",
+                         published_at="2002-11-20", effective_from="2003-02-01"),
+    "api_apk": _document("ru-arbitration-procedure-code", "Арбитражный процессуальный кодекс Российской Федерации", "95-ФЗ", "2002-07-24"),
+    "api_koap": _document("ru-administrative-offences-code", "Кодекс Российской Федерации об административных правонарушениях", "195-ФЗ", "2001-12-30",
+                          published_at="2002-01-07", effective_from="2002-07-01"),
+    "api_tk": _document("ru-labour-code", "Трудовой кодекс Российской Федерации", "197-ФЗ", "2001-12-30"),
+    "api_sk": _document("ru-family-code", "Семейный кодекс Российской Федерации", "223-ФЗ", "1995-12-29"),
+    "api_zhk": _document("ru-housing-code", "Жилищный кодекс Российской Федерации", "188-ФЗ", "2004-12-29"),
+    "api_zk": _document("ru-land-code", "Земельный кодекс Российской Федерации", "136-ФЗ", "2001-10-25"),
+    "api_grk": _document("ru-urban-planning-code", "Градостроительный кодекс Российской Федерации", "190-ФЗ", "2004-12-29"),
+    "api_nk_part_1": _document("ru-tax-code-part-1", "Налоговый кодекс Российской Федерации. Часть первая", "146-ФЗ", "1998-07-31"),
+    "api_nk_part_2": _document("ru-tax-code-part-2", "Налоговый кодекс Российской Федерации. Часть вторая", "117-ФЗ", "2000-08-05"),
+    "api_bk": _document("ru-budget-code", "Бюджетный кодекс Российской Федерации", "145-ФЗ", "1998-07-31"),
+    "api_vk": _document("ru-water-code", "Водный кодекс Российской Федерации", "74-ФЗ", "2006-06-03"),
+    "api_lk": _document("ru-forest-code", "Лесной кодекс Российской Федерации", "200-ФЗ", "2006-12-04"),
+    "api_air": _document("ru-air-code", "Воздушный кодекс Российской Федерации", "60-ФЗ", "1997-03-19"),
+    "api_ktm": _document("ru-merchant-shipping-code", "Кодекс торгового мореплавания Российской Федерации", "81-ФЗ", "1999-04-30"),
+    "api_kas": _document("ru-code-of-administrative-judicial-procedure", "Кодекс административного судопроизводства Российской Федерации", "21-ФЗ", "2015-03-08",
+                         published_at="2015-03-09", effective_from="2015-09-15"),
+    "api_uik": _document("ru-penal-execution-code", "Уголовно-исполнительный кодекс Российской Федерации", "1-ФЗ", "1996-12-18"),
+    "api_adv": _document("ru-advocacy-law", "Федеральный закон от 31.05.2002 № 63-ФЗ «Об адвокатской деятельности и адвокатуре в Российской Федерации»", "63-ФЗ", "2002-05-31",
+                         document_type="federal_law", published_at="2002-06-05", effective_from="2002-07-01"),
+    "api_freeaid": _document("ru-free-legal-aid-law", "Федеральный закон от 21.11.2011 № 324-ФЗ «О бесплатной юридической помощи в Российской Федерации»", "324-ФЗ", "2011-11-21",
+                             document_type="federal_law"),
+    "constitution_minjust_rtf": _document("ru-constitution", "Конституция Российской Федерации", "", "1993-12-12",
+                                          document_type="constitution", published_at="1993-12-25",
+                                          effective_from="1993-12-25"),
 }
 
 
@@ -108,6 +96,15 @@ def load_intake() -> dict:
 
 
 def step_capture(proxy_file: str | None) -> None:
+    # API sources need POST + the exact document_text_tag field; GET sources
+    # (Constitution RTF) still go through capture_sources.
+    run([
+        sys.executable,
+        "agent/capture_minjust_search.py",
+        "--intake", str(INTAKE),
+        "--evidence", str(EVIDENCE),
+        "--extracted", str(EXTRACTED),
+    ], check=False)
     # capture_sources expects a JSON with sources[]; intake has that shape
     cmd = [
         sys.executable,
@@ -219,7 +216,7 @@ def build_document_from_index(index_path: Path, text_path: Path, meta: dict, sou
         "legal_status": "in_force",
         "jurisdiction": "RU",
         "primary_source_key": source["key"],
-        "source_revision": meta.get("source_revision", "per capture"),
+        "source_revision": source.get("document_edition") or meta.get("source_revision", "per capture"),
         "verified_at": now[:10],
         "verification_status": "single_source",
         "text_sha256": text_sha,
@@ -286,6 +283,9 @@ def step_records(indexed_keys: list[str]) -> int:
             "sha256": source["sha256"],
             "notes": "Auto-captured official original; used under single-source policy",
         }
+        for field in ("evidence_mode", "raw_response_sha256"):
+            if source.get(field):
+                sources_out[key][field] = source[field]
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     documents = list(docs_by_id.values())
@@ -307,9 +307,8 @@ def step_records(indexed_keys: list[str]) -> int:
                 else previous_release.get("effective_as_of", now[:10])
             ),
             "notes": (
-                "Auto-filled from official Minjust captures (single-source policy). "
-                "Some DOCX files may lag the current amendment state; "
-                "pravo cross-check requires Russian proxy."
+                "Auto-filled from the official Minjust NPA search portal "
+                "(single-source policy); no cross-check is claimed."
             ),
         },
         "sources": list(sources_out.values()),

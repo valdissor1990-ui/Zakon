@@ -23,11 +23,53 @@ DEFAULT_PACK_URL = (
 # record id -> app catalog id (docIdForCodeId / SeedData ids in the Android client)
 APP_DOCUMENT_IDS = {
     "ru-constitution": "const",
+    "ru-civil-code-part-1": "gk",
+    "ru-civil-code-part-2": "gk",
+    "ru-civil-code-part-3": "gk",
+    "ru-civil-code-part-4": "gk",
     "ru-criminal-code": "uk",
+    "ru-criminal-procedure-code": "upk",
     "ru-civil-procedure-code": "gpk",
+    "ru-arbitration-procedure-code": "apk",
     "ru-administrative-offences-code": "koap",
+    "ru-labour-code": "tk",
+    "ru-family-code": "sk",
+    "ru-housing-code": "zhk",
+    "ru-land-code": "zk",
+    "ru-urban-planning-code": "grk",
+    "ru-tax-code-part-1": "nk",
+    "ru-tax-code-part-2": "nk",
+    "ru-budget-code": "bk",
+    "ru-water-code": "vk",
+    "ru-forest-code": "lk",
+    "ru-air-code": "air",
+    "ru-merchant-shipping-code": "ktm",
     "ru-code-of-administrative-judicial-procedure": "kas",
+    "ru-penal-execution-code": "uik",
     "ru-advocacy-law": "adv",
+    "ru-free-legal-aid-law": "freeaid",
+}
+
+APP_ORDER = [
+    "gk", "uk", "upk", "gpk", "apk", "koap", "tk", "sk", "zhk", "zk",
+    "grk", "nk", "bk", "vk", "lk", "air", "ktm", "kas", "uik",
+    "const", "adv", "freeaid",
+]
+
+MULTI_PART = {
+    "gk": {
+        "title": "Гражданский кодекс Российской Федерации",
+        "number": "51-ФЗ, 14-ФЗ, 146-ФЗ, 230-ФЗ",
+        "records": [
+            "ru-civil-code-part-1", "ru-civil-code-part-2",
+            "ru-civil-code-part-3", "ru-civil-code-part-4",
+        ],
+    },
+    "nk": {
+        "title": "Налоговый кодекс Российской Федерации",
+        "number": "146-ФЗ, 117-ФЗ",
+        "records": ["ru-tax-code-part-1", "ru-tax-code-part-2"],
+    },
 }
 
 # Records use verification_status approved under the single-source policy.
@@ -53,31 +95,52 @@ def article_id(document_id: str, number: str, used: set[str]) -> str:
 
 def build(records_path: Path, previous_pack: Path | None) -> tuple[dict, list[dict], bool]:
     data = json.loads(records_path.read_text(encoding="utf-8"))
+    by_id = {doc["id"]: doc for doc in data.get("documents", [])}
+    groups: dict[str, list[dict]] = {}
+    for doc in data.get("documents", []):
+        groups.setdefault(APP_DOCUMENT_IDS.get(doc["id"], doc["id"]), []).append(doc)
+
+    app_ids = [app for app in APP_ORDER if app in groups]
+    app_ids += sorted(app for app in groups if app not in APP_ORDER)
+
     documents = []
     articles = []
-    for doc in data.get("documents", []):
-        app_id = APP_DOCUMENT_IDS.get(doc["id"], doc["id"])
+    for app_id in app_ids:
+        group = groups[app_id]
+        if app_id in MULTI_PART:
+            parts = MULTI_PART[app_id]
+            group = [by_id[record] for record in parts["records"] if record in by_id]
+            title = parts["title"]
+            number = parts["number"]
+        else:
+            title = group[0].get("title", "")
+            number = group[0].get("number", "")
+        if not group:
+            continue
         documents.append({
             "id": app_id,
-            "title": doc.get("title", ""),
-            "document_type": doc.get("document_type", "code"),
-            "number": doc.get("number", ""),
+            "title": title,
+            "document_type": group[0].get("document_type", "code"),
+            "number": number,
             "legal_status": PACK_LEGAL_STATUS,
             "verification_status": PACK_VERIFICATION_STATUS,
         })
         used: set[str] = set()
-        for article in sorted(doc.get("articles", []), key=lambda a: int(a["ordinal"])):
-            body = article.get("body", "").strip()
-            if not body:
-                raise ValueError(f"{doc['id']} article {article.get('number')}: empty body")
-            articles.append({
-                "id": article_id(app_id, str(article["number"]), used),
-                "document_id": app_id,
-                "ordinal": int(article["ordinal"]),
-                "number": str(article["number"]),
-                "title": article.get("title") or "",
-                "body": body,
-            })
+        ordinal = 0
+        for doc in group:
+            for article in sorted(doc.get("articles", []), key=lambda a: int(a["ordinal"])):
+                body = article.get("body", "").strip()
+                if not body:
+                    raise ValueError(f"{doc['id']} article {article.get('number')}: empty body")
+                ordinal += 1
+                articles.append({
+                    "id": article_id(app_id, str(article["number"]), used),
+                    "document_id": app_id,
+                    "ordinal": ordinal,
+                    "number": str(article["number"]),
+                    "title": article.get("title") or "",
+                    "body": body,
+                })
 
     unchanged = False
     if previous_pack and previous_pack.is_file():
