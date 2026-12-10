@@ -61,13 +61,17 @@ def capture(
     """Capture a single HTTPS source. Uses stronger retries + rotation for pravo.gov.ru."""
     if is_pravo_host(url):
         print(f"Using pravo-aware fetch (rotation + timeouts) for {url}", flush=True)
+        has_proxy = bool(proxy or os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY"))
         if proxy_pool and proxy_pool.has_proxies():
+            has_proxy = True
             print(f"  {proxy_pool.status_summary()}", flush=True)
         try:
             payload, final_url, content_type = fetch_with_retries(
                 url,
                 timeout=90.0,
-                max_attempts=6,
+                # Without a Russian proxy pravo.gov.ru is unreachable from CI;
+                # retrying six times only burns runner minutes.
+                max_attempts=6 if has_proxy else 2,
                 proxy=proxy,
                 proxy_pool=proxy_pool,
                 max_bytes=MAX_BYTES,
