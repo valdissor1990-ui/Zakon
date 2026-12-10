@@ -107,7 +107,7 @@ jobs:
             exit 0
           fi
           git fetch origin main
-          if git show origin/main:content/updates/pack.json > "$RUNNER_TEMP/previous-pack.json" 2>/dev/null; then
+          if git show FETCH_HEAD:content/updates/pack.json > "$RUNNER_TEMP/previous-pack.json" 2>/dev/null; then
             echo "Previous main pack found."
           else
             printf '{}' > "$RUNNER_TEMP/previous-pack.json"
@@ -124,12 +124,12 @@ jobs:
           elif [ "$rc" -ne 0 ]; then
             exit "$rc"
           fi
-          NEXT_VERSION=$(python -c "import json; print(int(json.load(open('$RUNNER_TEMP/previous-pack.json')).get('version', 0)) + 1)")
+          NEXT_VERSION=$(python -c "import json; print(max(int(json.load(open('$RUNNER_TEMP/previous-pack.json')).get('version', 0)), 8) + 1)")
           python agent/build_pack_from_records.py \
             --records content/records/records.json \
             --previous-pack "$RUNNER_TEMP/previous-pack.json" \
             --version "$NEXT_VERSION"
-          git worktree add "$RUNNER_TEMP/main-worktree" origin/main --detach
+          git worktree add "$RUNNER_TEMP/main-worktree" FETCH_HEAD --detach
           cp content/updates/pack.json content/updates/manifest.json "$RUNNER_TEMP/main-worktree/content/updates/"
           cd "$RUNNER_TEMP/main-worktree"
           git config user.name "github-actions[bot]"
