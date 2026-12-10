@@ -337,7 +337,7 @@ def step_database() -> None:
         "agent/build_database.py",
         "--records", str(RECORDS),
         "--output", str(ROOT / "dist" / "content"),
-    ], check=False)
+    ], check=True)
 
 
 def main() -> int:
