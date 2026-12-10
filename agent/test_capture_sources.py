@@ -77,9 +77,10 @@ class SourceCaptureSafetyTests(unittest.TestCase):
 
     def test_capture_returns_exact_bytes_and_metadata_for_hashing(self):
         payload = b"official source bytes"
-        response = FakeResponse(payload, "https://publication.pravo.gov.ru/document")
-        opener = FakeOpener(response)
-        with patch("capture_sources.urllib.request.build_opener", return_value=opener):
+        with patch(
+            "capture_sources.fetch_with_retries",
+            return_value=(payload, "https://publication.pravo.gov.ru/document", "application/pdf"),
+        ) as fetch:
             captured, final_url, content_type = capture(
                 "https://publication.pravo.gov.ru/document", self.hosts
             )
@@ -87,20 +88,23 @@ class SourceCaptureSafetyTests(unittest.TestCase):
         self.assertEqual(final_url, "https://publication.pravo.gov.ru/document")
         self.assertEqual(content_type, "application/pdf")
         self.assertEqual(hashlib.sha256(captured).hexdigest(), hashlib.sha256(payload).hexdigest())
-        self.assertEqual(opener.timeout, 30)
+        self.assertEqual(fetch.call_args.kwargs["timeout"], 90.0)
+        self.assertEqual(fetch.call_args.kwargs["max_bytes"], MAX_BYTES)
 
     def test_capture_rejects_payload_over_size_limit(self):
         payload = b"x" * (MAX_BYTES + 1)
-        response = FakeResponse(payload, "https://publication.pravo.gov.ru/document")
+        response = FakeResponse(payload, "https://minjust.gov.ru/document")
+        self.hosts.add("minjust.gov.ru")
         with patch("capture_sources.urllib.request.build_opener", return_value=FakeOpener(response)):
             with self.assertRaisesRegex(ValueError, "exceeds"):
-                capture("https://publication.pravo.gov.ru/document", self.hosts)
+                capture("https://minjust.gov.ru/document", self.hosts)
 
     def test_capture_rejects_redirect_to_non_allowlisted_host(self):
         response = FakeResponse(b"data", "https://example.org/redirected")
+        self.hosts.add("minjust.gov.ru")
         with patch("capture_sources.urllib.request.build_opener", return_value=FakeOpener(response)):
             with self.assertRaisesRegex(ValueError, "not allowlisted"):
-                capture("https://publication.pravo.gov.ru/document", self.hosts)
+                capture("https://minjust.gov.ru/document", self.hosts)
 
 
 if __name__ == "__main__":
