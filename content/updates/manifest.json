@@ -1,17 +1,7 @@
 {
-  "schema_version": 1,
-  "version_code": 0,
-  "content_version": "0.0.0-unpublished",
-  "created_at": "2026-11-09T00:00:00Z",
-  "effective_as_of": "2026-11-09",
-  "database": {
-    "file": "zakon-content.sqlite",
-    "sha256": ""
-  },
-  "validation": {
-    "status": "draft",
-    "documents": 0,
-    "manual_approval_required": true
-  },
-  "note": "Проверенный выпуск правовой базы ещё не опубликован. Демонстрационные тексты не распространяются как действующее законодательство."
+  "version": 8,
+  "label": "2026-12-10: 6 документов, 2582 статей (Минюст, один источник)",
+  "pack_url": "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/main/content/updates/pack.json",
+  "sha256": "450008a4652f6daf3f5c9c47647c661b3e25b550c47a2d0b390622858b0dbbba",
+  "note": "Тексты из официальных файлов Минюста России (один источник). Перекрёстная сверка не выполнена; актуальность редакции см. source_revision в records.json."
 }

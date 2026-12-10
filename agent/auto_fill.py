@@ -184,12 +184,18 @@ def build_document_from_index(index_path: Path, text_path: Path, meta: dict, sou
     idx = json.loads(index_path.read_text(encoding="utf-8"))
     text = text_path.read_text(encoding="utf-8")
     articles = []
+    used_ids: set[str] = set()
     for a in idx["articles"]:
         body = text[a["start_char"]:a["end_char"]].strip()
         if not body:
             raise ValueError(f"Empty body for article {a.get('number')} in {meta['id']}")
+        article_id = f"{meta['id']}-art-{str(a['number']).replace('.', '-')}"
+        if article_id in used_ids:
+            # Repeated KoAP headings keep ordinal suffix so SQLite ids stay unique.
+            article_id = f"{article_id}-{a['ordinal']}"
+        used_ids.add(article_id)
         articles.append({
-            "id": f"{meta['id']}-art-{str(a['number']).replace('.', '-')}",
+            "id": article_id,
             "ordinal": a["ordinal"],
             "number": a["number"],
             "title": a.get("heading") or "",
@@ -294,6 +300,14 @@ def step_records(indexed_keys: list[str]) -> int:
     return len(documents)
 
 
+def step_pack() -> None:
+    run([
+        sys.executable,
+        "agent/build_pack_from_records.py",
+        "--records", str(RECORDS),
+    ], check=True)
+
+
 def step_database() -> None:
     if not RECORDS.is_file():
         print("No records.json — skip database")
@@ -318,6 +332,8 @@ def main() -> int:
     step_extract()
     indexed = step_index()
     n = step_records(indexed)
+    if n > 0:
+        step_pack()
     if not args.skip_database and n > 0:
         step_database()
     print(f"AUTO-FILL DONE: indexed={len(indexed)}, documents_in_records={n}")
