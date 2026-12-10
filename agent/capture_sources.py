@@ -219,6 +219,13 @@ def main() -> int:
         directory = args.output / key
         directory.mkdir(parents=True, exist_ok=True)
         filename = f"{digest}.source"
+        metadata_path = directory / f"{digest}.json"
+        if (directory / filename).is_file() and metadata_path.is_file():
+            # Unchanged bytes keep their original retrieval timestamp, so a daily
+            # re-capture does not rewrite records.json and the whole pack.
+            previous_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            if previous_metadata.get("sha256", "").lower() == digest:
+                retrieved_at = previous_metadata.get("retrieved_at", retrieved_at)
         (directory / filename).write_bytes(payload)
         metadata = {
             "source_key": key,
@@ -232,7 +239,7 @@ def main() -> int:
             "evidence_file": filename,
             "legal_text_extraction_performed": False,
         }
-        (directory / f"{digest}.json").write_text(
+        metadata_path.write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )

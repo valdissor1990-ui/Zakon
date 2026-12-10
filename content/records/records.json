@@ -2,7 +2,7 @@
   "release": {
     "version": "0.2.0-auto",
     "version_code": 8,
-    "created_at": "2026-12-10T09:49:29Z",
+    "created_at": "2026-12-10T10:43:30Z",
     "effective_as_of": "2026-12-10",
     "notes": "Auto-filled from official Minjust captures (single-source policy). Some DOCX files may lag the current amendment state; pravo cross-check requires Russian proxy."
   },
@@ -101,7 +101,7 @@
         {
           "source_key": "advocacy_minjust_rtf",
           "status": "match",
-          "retrieved_at": "2026-12-09T16:37:09Z",
+          "retrieved_at": "2026-12-10T10:19:26Z",
           "source_document_id": "ru-advocacy-law",
           "sha256": "27d5d533ebc3a71c087e8b667adb8baf900e443c1fa7fe6a839804060ea359c7",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
@@ -672,7 +672,7 @@
         {
           "source_key": "constitution_minjust_rtf",
           "status": "match",
-          "retrieved_at": "2026-12-09T17:15:34Z",
+          "retrieved_at": "2026-12-10T10:31:53Z",
           "source_document_id": "ru-constitution",
           "sha256": "7b934209373257d1aff4fe02a75c70b40e0f81a63680379874a25f544e4ac877",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
@@ -2123,7 +2123,7 @@
         {
           "source_key": "uk_minjust_docx",
           "status": "match",
-          "retrieved_at": "2026-12-09T17:15:41Z",
+          "retrieved_at": "2026-12-10T10:31:57Z",
           "source_document_id": "ru-criminal-code",
           "sha256": "36cb66b8e10d8f0b9f19129f0bff28df310239668a9a57338df4a0bbf76631bb",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
@@ -7074,7 +7074,7 @@
         {
           "source_key": "gpk_minjust_docx",
           "status": "match",
-          "retrieved_at": "2026-12-09T17:15:48Z",
+          "retrieved_at": "2026-12-10T10:32:00Z",
           "source_document_id": "ru-civil-procedure-code",
           "sha256": "e89992dfba94dd2042539947fb335951c5c391eec680410b0947ca816bc36184",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
@@ -11965,7 +11965,7 @@
         {
           "source_key": "koap_minjust_docx",
           "status": "match",
-          "retrieved_at": "2026-12-09T17:15:58Z",
+          "retrieved_at": "2026-12-10T10:32:05Z",
           "source_document_id": "ru-administrative-offences-code",
           "sha256": "fde220ac0e6f44612ebfd9a103f86555905e70b7831d7a03f3726aa9efe63a38",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
@@ -22036,7 +22036,7 @@
         {
           "source_key": "kas_minjust_docx",
           "status": "match",
-          "retrieved_at": "2026-12-09T17:16:03Z",
+          "retrieved_at": "2026-12-10T10:32:07Z",
           "source_document_id": "ru-code-of-administrative-judicial-procedure",
           "sha256": "bf66faaaf95cb13d30ab700de06091f631d2f4e115de7f146f25140f96200e18",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."

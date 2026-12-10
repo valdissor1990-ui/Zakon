@@ -268,6 +268,7 @@ def step_records(indexed_keys: list[str]) -> int:
             old_doc
             and old_doc.get("text_sha256") == doc["text_sha256"]
             and old_doc.get("verification_status") == doc["verification_status"]
+            and old_doc.get("source_checks") == doc["source_checks"]
         ):
             # Keep verified_at/source_checks so unchanged content stays byte-identical
             # and the daily workflow does not commit a 21 MB records.json rewrite.
