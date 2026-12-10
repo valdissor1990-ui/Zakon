@@ -341,12 +341,18 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
             doc == null -> Text("Документ не найден в установленной базе.")
             else -> {
                 val currentDoc = requireNotNull(doc)
+                val verificationLabel = when (currentDoc.verificationStatus) {
+                    "single_source" -> "один официальный источник (сверка не проводилась)"
+                    "approved" -> "сверено с несколькими источниками"
+                    "unverified" -> "не проверено"
+                    else -> currentDoc.verificationStatus
+                }
                 Text(currentDoc.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
                 Spacer(Modifier.height(8.dp))
                 Surface(color = LegalSurface, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, LegalLine)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Статус: ${currentDoc.legalStatus}", style = MaterialTheme.typography.bodySmall)
-                        Text("Проверка источников: ${currentDoc.verificationStatus}", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        Text("Проверка источников: $verificationLabel", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
