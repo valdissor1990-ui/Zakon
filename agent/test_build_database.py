@@ -178,7 +178,7 @@ class BuildDatabaseSafetyTests(unittest.TestCase):
                     "verification_status": "approved",
                     "primary_source_key": source_checks[document_id][0]["source_key"],
                     "source_revision": "test revision",
-                    "text_sha256": hashlib.sha256(article_body.encode()).hexdigest(),
+                    "text_sha256": hashlib.sha256(("Статья 1\n" + article_body).encode()).hexdigest(),
                     "source_checks": source_checks[document_id],
                     "articles": [{
                         "id": article_id,

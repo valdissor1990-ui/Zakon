@@ -72,6 +72,17 @@ def select_current(blocks: list[dict], today: date) -> tuple[list[dict], list[di
     return kept, dropped
 
 
+def _heading_with_continuation(heading: str, block: str) -> str:
+    """Join heading lines the portal wraps: continuations start lowercase."""
+    parts = [heading] if heading else []
+    for line in block.split("\n")[1:4]:
+        candidate = line.strip()
+        if not candidate or not candidate[0].islower():
+            break
+        parts.append(candidate)
+    return " ".join(parts).strip()
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -104,7 +115,7 @@ def build_index(
         blocks.append({
             "ordinal": i + 1,
             "number": number,
-            "heading": (match.group(2) or "").strip(),
+            "heading": _heading_with_continuation((match.group(2) or "").strip(), block),
             "start": match.start(),
             "end": end,
             "future": is_future_edition(block, date.today()),

@@ -258,7 +258,9 @@ def build(records_path: Path, output_dir: Path) -> None:
             if article.get("effective_from") and article.get("effective_to") and article["effective_to"] < article["effective_from"]:
                 raise ValueError(f"{doc_id}: article {article_id} effective_to precedes effective_from")
         validate_article_hierarchy(doc_id, articles)
-        text_digest = sha256("\n".join(a.get("body", "") for a in articles).encode("utf-8"))
+        text_digest = sha256("\n".join(
+            (a.get("title") or "") + "\n" + a.get("body", "") for a in articles
+        ).encode("utf-8"))
         if doc.get("text_sha256") != text_digest:
             raise ValueError(f"{doc_id}: text_sha256 does not match article bodies")
         require_hash(doc.get("text_sha256"), f"{doc_id} text_sha256")

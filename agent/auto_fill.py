@@ -201,7 +201,7 @@ def build_document_from_index(index_path: Path, text_path: Path, meta: dict, sou
             "effective_from": None,
             "effective_to": None,
         })
-    bodies = "\n".join(x["body"] for x in articles)
+    bodies = "\n".join(f"{x['title']}\n{x['body']}" for x in articles)
     text_sha = sha256_text(bodies)
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     return {
