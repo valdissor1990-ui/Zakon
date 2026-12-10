@@ -1,0 +1,22 @@
+name: Content connectivity probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST Minjust portal
+        run: |
+          set -uo pipefail
+          payload='{"request":{"groups":["Текущие редакции"],"id":"8B7011EE-D871-4126-B9E5-4CA88C8EDB6C","shard":"Текущие редакции"},"saveBoostQuery":false}'
+          result=$(curl -k -sS -o /tmp/out.json -w '%{http_code} %{time_total}' --max-time 30 \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            -H 'Accept: application/json' \
+            --data-binary "$payload" \
+            https://pravo-search.minjust.ru/bigs/showDocument.action)
+          rc=$?
+          echo "curl rc=$rc result=$result"
+          echo "body bytes: $(wc -c < /tmp/out.json)"
+          head -c 300 /tmp/out.json
