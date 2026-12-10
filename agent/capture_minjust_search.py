@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import re
+import socket
 import ssl
 import time
 import urllib.request
@@ -185,6 +186,15 @@ def main() -> int:
     ]
     if not sources:
         print("No Minjust API sources selected.")
+        return 0
+
+    # The portal is unreachable from non-Russian networks; without this probe
+    # the CI job would spend 10+ minutes per document on timeouts.
+    try:
+        with socket.create_connection(("pravo-search.minjust.ru", 443), timeout=10):
+            pass
+    except OSError as error:
+        print(f"SKIP: pravo-search.minjust.ru unreachable ({error}); keeping existing evidence.")
         return 0
 
     results, failures = [], []
