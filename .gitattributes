@@ -1,0 +1,3 @@
+# Published content artifacts are hashed byte-for-byte; never apply EOL conversion.
+content/updates/pack.json -text
+content/updates/manifest.json -text
