@@ -63,14 +63,14 @@ jobs:
           if [ "${{ inputs.skip_database }}" = "true" ]; then
             ARGS+=(--skip-database)
           fi
-          python agent/auto_fill.py "${ARGS[@]}" || true
+          python agent/auto_fill.py "${ARGS[@]}"
 
       - name: Commit pipeline artifacts
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add content/evidence content/extracted content/intake content/records dist/content || true
+          git add content/evidence content/extracted content/intake content/records content/updates
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
@@ -90,6 +90,49 @@ jobs:
           done
           exit 1
 
+      - name: Publish app content pack to main
+        run: |
+          set -euo pipefail
+          if [ ! -f content/updates/pack.json ]; then
+            echo "No pack generated; skip publishing."
+            exit 0
+          fi
+          git fetch origin main
+          if git show origin/main:content/updates/pack.json > "$RUNNER_TEMP/previous-pack.json" 2>/dev/null; then
+            echo "Previous main pack found."
+          else
+            printf '{}' > "$RUNNER_TEMP/previous-pack.json"
+          fi
+          set +e
+          python agent/build_pack_from_records.py \
+            --records content/records/records.json \
+            --previous-pack "$RUNNER_TEMP/previous-pack.json" > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -eq 3 ]; then
+            echo "Pack content unchanged; nothing to publish."
+            exit 0
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+          NEXT_VERSION=$(python -c "import json; print(int(json.load(open('$RUNNER_TEMP/previous-pack.json')).get('version', 0)) + 1)")
+          python agent/build_pack_from_records.py \
+            --records content/records/records.json \
+            --previous-pack "$RUNNER_TEMP/previous-pack.json" \
+            --version "$NEXT_VERSION"
+          git worktree add "$RUNNER_TEMP/main-worktree" origin/main --detach
+          cp content/updates/pack.json content/updates/manifest.json "$RUNNER_TEMP/main-worktree/content/updates/"
+          cd "$RUNNER_TEMP/main-worktree"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add content/updates/pack.json content/updates/manifest.json
+          if git diff --cached --quiet; then
+            echo "Main pack already current."
+            exit 0
+          fi
+          git commit -m "content: publish app pack v$NEXT_VERSION ($(date -u +%Y-%m-%d))"
+          git push origin HEAD:main
+
       - name: Upload draft content package
         if: always()
         uses: actions/upload-artifact@v7
@@ -98,6 +141,7 @@ jobs:
           path: |
             dist/content/
             content/records/records.json
+            content/updates/pack.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -121,7 +165,14 @@ jobs:
             else
               echo "- records.json not produced"
             fi
+            if [ -f content/updates/pack.json ]; then
+              python - <<'PY'
+          import json
+          from pathlib import Path
+          pack = json.loads(Path("content/updates/pack.json").read_text(encoding="utf-8"))
+          print(f"- Pack: v{pack.get('version')} — {len(pack.get('documents', []))} docs, {len(pack.get('articles', []))} articles")
+          PY
+            fi
             echo ""
             echo "Draft SQLite (if built) is in artifact **auto-fill-dist**."
-            echo "Publication still goes through content-release.yml + environment approval."
           } >> "$GITHUB_STEP_SUMMARY"

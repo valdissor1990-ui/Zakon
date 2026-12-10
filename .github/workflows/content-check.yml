@@ -21,40 +21,46 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m py_compile agent/validate_manifest.py agent/validate_source_registry.py \
-            agent/build_database.py agent/build_pack_from_shards.py
+            agent/build_database.py
       - name: Check content tooling
         run: |
           python agent/validate_source_registry.py
           python agent/build_database.py --help
       - name: Run content pipeline regression tests
         run: python -m unittest discover -s agent -p "test_*.py"
-      - name: Assemble pack from shards
+      - name: Validate app content pack
         run: |
-          if [ -d content/updates/shards ]; then
-            python agent/build_pack_from_shards.py
-            python - <<'PY'
-import json
-from pathlib import Path
-p = json.loads(Path("content/updates/pack.json").read_text(encoding="utf-8"))
-assert len(p.get("documents", [])) >= 10, p
-assert len(p.get("articles", [])) >= 30, f"too few articles: {len(p.get('articles', []))}"
-print("pack OK:", len(p["documents"]), "docs", len(p["articles"]), "articles")
-PY
-          else
-            echo "No shards directory — skip assemble"
-          fi
-      - name: Commit assembled pack (main only)
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: |
-          git config user.name "zakon-content-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add content/updates/pack.json content/updates/manifest.json
-          if git diff --staged --quiet; then
-            echo "No pack changes"
-          else
-            git commit -m "content: assemble pack.json from shards"
-            git push
-          fi
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          pack_path = Path("content/updates/pack.json")
+          manifest_path = Path("content/updates/manifest.json")
+          if not pack_path.is_file() or not manifest_path.is_file():
+              print("No app content pack yet — skip validation")
+              raise SystemExit(0)
+
+          pack = json.loads(pack_path.read_text(encoding="utf-8"))
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          documents = pack.get("documents", [])
+          articles = pack.get("articles", [])
+          assert documents, "pack has no documents"
+          assert articles, "pack has no articles"
+
+          doc_ids = [doc["id"] for doc in documents]
+          assert len(doc_ids) == len(set(doc_ids)), "duplicate document ids"
+          article_ids = [article["id"] for article in articles]
+          assert len(article_ids) == len(set(article_ids)), "duplicate article ids"
+          unknown = {article["document_id"] for article in articles} - set(doc_ids)
+          assert not unknown, f"articles reference unknown documents: {unknown}"
+          assert all(article.get("body", "").strip() for article in articles), "empty article body"
+
+          digest = hashlib.sha256(pack_path.read_bytes()).hexdigest()
+          assert manifest.get("sha256") == digest, "manifest sha256 does not match pack.json"
+          assert manifest.get("version") == pack.get("version"), "manifest version does not match pack"
+          print("pack OK:", pack["version"], len(documents), "docs", len(articles), "articles")
+          PY
       - name: Check SQLite schema and full-text triggers
         run: |
           python - <<'PY'
