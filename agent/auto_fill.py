@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import socket
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -95,16 +96,32 @@ def load_intake() -> dict:
     return json.loads(INTAKE.read_text(encoding="utf-8"))
 
 
+def host_reachable(host: str, timeout: float = 10.0) -> bool:
+    try:
+        with socket.create_connection((host, 443), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def step_capture(proxy_file: str | None) -> None:
     # API sources need POST + the exact document_text_tag field; GET sources
     # (Constitution RTF) still go through capture_sources.
-    run([
-        sys.executable,
-        "agent/capture_minjust_search.py",
-        "--intake", str(INTAKE),
-        "--evidence", str(EVIDENCE),
-        "--extracted", str(EXTRACTED),
-    ], check=False)
+    api_ready = host_reachable("pravo-search.minjust.ru")
+    if api_ready:
+        run([
+            sys.executable,
+            "agent/capture_minjust_search.py",
+            "--intake", str(INTAKE),
+            "--evidence", str(EVIDENCE),
+            "--extracted", str(EXTRACTED),
+        ], check=False)
+    else:
+        print("SKIP API capture: pravo-search.minjust.ru unreachable; keeping evidence", flush=True)
+    # The portal is the geo-block signal; a proxy can still reach other hosts.
+    if not proxy_file and not api_ready:
+        print("SKIP HTTP capture: Minjust portal unreachable; keeping evidence", flush=True)
+        return
     # capture_sources expects a JSON with sources[]; intake has that shape
     cmd = [
         sys.executable,
