@@ -6,14 +6,14 @@
       "registry_id": "pravo_law_bank",
       "requested_url": "https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346",
       "capture_status": "failed",
-      "error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 2 attempts: <urlopen error timed out>"
+      "error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach pravo.gov.ru - check your internet / WARP connection>"
     },
     {
       "source_key": "advocacy_amendment_83fz",
       "registry_id": "pravo_official_publication",
       "requested_url": "https://publication.pravo.gov.ru/document/0001202404220011?index=1",
       "capture_status": "failed",
-      "error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 2 attempts: <urlopen error timed out>"
+      "error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach publication.pravo.gov.ru - check your internet / WARP connection>"
     }
   ],
   "results": [
@@ -46,14 +46,14 @@
       "registry_id": "pravo_law_bank",
       "requested_url": "https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346",
       "capture_status": "failed",
-      "error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 2 attempts: <urlopen error timed out>"
+      "error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach pravo.gov.ru - check your internet / WARP connection>"
     },
     {
       "source_key": "advocacy_amendment_83fz",
       "registry_id": "pravo_official_publication",
       "requested_url": "https://publication.pravo.gov.ru/document/0001202404220011?index=1",
       "capture_status": "failed",
-      "error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 2 attempts: <urlopen error timed out>"
+      "error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach publication.pravo.gov.ru - check your internet / WARP connection>"
     },
     {
       "source_key": "constitution_minjust_page",

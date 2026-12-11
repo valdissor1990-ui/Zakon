@@ -7,77 +7,77 @@
       "sha256": "901364cb9a6ea70af1e32fa5c893651798a3f6e1563de20513d318dc8fcc385f",
       "text_sha256": "61aed90035d37ffdfa870c57cfdec7eaf8282758b3e1d12b7954b92330531d8e",
       "document_edition": "Редакция №131 от 10.06.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_gk_part_2",
       "sha256": "3453397bd30be07f470055e39c07dab0d9f4107bb16d13fe7409c38c15dcdcc9",
       "text_sha256": "bbcad78a2e588a910e9c548418a816b8dc01a67bffdcafd2b7f0ec8875a17740",
       "document_edition": "Редакция №87 от 24.06.2025",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_gk_part_3",
       "sha256": "ee247eacd14a64cb695d7c9d8e06d6e6ab76d58dd45b50769cedcafbc00544e2",
       "text_sha256": "e4675385adfaeba217c98f3012144f8ecd3ef66b4e7fbaa4a03d974216014ce0",
       "document_edition": "Редакция №31 от 08.08.2024",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_gk_part_4",
       "sha256": "40d6b1f2d49280b60836fcc229bee20dfac0d8868b4737d575fe3ae8e7381bce",
       "text_sha256": "914fd330270d2725cd397ddea95f6b6d12793f7535692b889d0f809db120a91d",
       "document_edition": "Редакция №47 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_uk",
       "sha256": "e0e6c6a55aaa85bdb6d6e05821f847959b7066b2bd4a58febd6d5d20a25894e5",
       "text_sha256": "d53e818b966375135731cf3c3bf1be51b32aef794f7a0ebae656b3a8fc4ce9c7",
       "document_edition": "Редакция №326 от 02.12.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_upk",
       "sha256": "d6620bc20959fa41f1821f22405d02bb3ec874e41a6b78bafc6c81c11f4c6c3b",
       "text_sha256": "b66e4697d287f156a471c68d2143debab4be8d6f9651a16bb2a86882ede8d81b",
       "document_edition": "Редакция №353 от 26.07.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_gpk",
       "sha256": "f7028f935fe0aebf65cd333020ea9addcdebee813918db83e47035eaae4aa4c5",
       "text_sha256": "addd703620dbc4de19e0232280ab07852b287c51a1cad17d5f021b0b5a245a8e",
       "document_edition": "Редакция №135 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_apk",
       "sha256": "aac000d18202f8d77939f628ea79f419d2c32bb8ed089052c9e7a040390c9677",
       "text_sha256": "30975d5aa9c4f7d5007f24b86e1f7c73f8eca94b7aa2d1270a41f691cb53f2d7",
       "document_edition": "Редакция №89 от 26.07.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_koap",
       "sha256": "58cd3bf9848641bebb3f419ab3675bbe68e063917573984428c2e07276c524ee",
       "text_sha256": "17753ccfa381b55c03dc8a9eb569550b767c0e208f3fc1b21098abd2bb92591e",
       "document_edition": "Редакция №477 от 30.11.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_tk",
       "sha256": "da788f7608dfeba8b967adab5fd3b7c8be18cd70c5053ee1e97229db45dee250",
       "text_sha256": "73ab3ad9b4dbf2209d4ef594e94792fa9798c6ff22cb0a87f376aade7e59349a",
       "document_edition": "Редакция №167 от 26.07.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_sk",
       "sha256": "b92b3ef850e8eb5d2fc6d82d4fd990a9262a17f9d1570c2e45bfeb6daeb01618",
       "text_sha256": "91647d97887089b4f12d9f59f279ec416ca5973d174b492ab4a6d96c885bb65c",
       "document_edition": "Редакция №60 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_zhk",
@@ -98,21 +98,21 @@
       "sha256": "07329adde1cd9bf8fbf6c831679a102d9a21e61058c23c78e59c82a3590d7ecb",
       "text_sha256": "dc6a877a90235d674bf14d9c9c4169777531723be3ef9265d3ccfbc37972004d",
       "document_edition": "Редакция №156 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_nk_part_1",
       "sha256": "70db844fd8ac612abfad9bcaf4c1cd8d3936374abb6b62c7d648baf504064f2e",
       "text_sha256": "96be0061f6e2dff6b1508dd81201ff3c974d12268c337b41be207fbfaf983f78",
       "document_edition": "Редакция №199 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_nk_part_2",
       "sha256": "b0966547ecf1aae3d6674d187b5729a8474e9e77cf6b7a02b1b7ab5c4a7ad7e2",
       "text_sha256": "e80ba8722489fa27ddd4c0205ca8c76d7dcf20fbfcbfa203d39c09fabbdce3d5",
       "document_edition": "Редакция №378 от 30.11.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_bk",
@@ -126,56 +126,56 @@
       "sha256": "5a62acdd8b661fd7786edce60c5a9e1291d3a15e83346e56f39f0bde4a54e11c",
       "text_sha256": "4e722c2ce4c691c5a0cf1f48aa2f898f61d16558650919efc52c4310181e63ce",
       "document_edition": "Редакция №70 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_lk",
       "sha256": "d6489a6ef6e4795a64640fd68f3d2d07134dcc3bfa270492e2b2cbca9d2de11f",
       "text_sha256": "6321bf8b11c4f16af8f1af588d053568cb05ede37db68935a8eeac147b4b8a0f",
       "document_edition": "Редакция №80 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_air",
       "sha256": "578ddb372960117d6d3fcbebd452cb7e1e48ad65310402b5620b1dc0fe9e38bb",
       "text_sha256": "911f9c9c021b31c4acdaf582b2635ea0f094faf653ced78ca065fa7cfbf1d4b5",
       "document_edition": "Редакция №87 от 25.05.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_ktm",
       "sha256": "835fda6c9cad2b92f74f882c85133d97ce0135e332625ec6d351733909441b64",
       "text_sha256": "2a8b96d896a989687036676da90c1c3f81cb6635cbd9b1a8c66ec10631489d4d",
       "document_edition": "Редакция №66 от 04.08.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_kas",
       "sha256": "761e94e624a28f1f231f268ec67c0850480154dc51746c284ce234b328776197",
       "text_sha256": "6e565206386e2a2a744ddf6072383ef3db322aa09a861b4d5084740725177b16",
       "document_edition": "Редакция №54 от 09.04.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_uik",
       "sha256": "9eb4763bacc5e1cec5d932a59d3ce652bf69b74fb8e7497cdf9b7b8eefb05f76",
       "text_sha256": "491f3bd7120edf859aaeb36fbbccd6ca498a5c18b533885b0945b87cfc752efb",
       "document_edition": "Редакция №121 от 23.03.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_adv",
       "sha256": "99afd13984bc284a57b015ea6981c40bdff8a33cbf5c42887d8e1a0944101e52",
       "text_sha256": "563a3c7b2f33bae383fee19ff287a01846f49cc6fd75140f8fae5719208ee27a",
       "document_edition": "Редакция №18 от 22.04.2024",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_freeaid",
       "sha256": "1235885aea404beffc3ee9c733d2ea3e9797208f40f0a7fb8c9ae4a4d4527442",
       "text_sha256": "58be3c1de353007be3bc3ce4e24995e14e58735a970aa869f79892cf20ca7bf8",
       "document_edition": "Редакция №19 от 04.08.2026",
-      "changed": true
+      "changed": false
     }
   ],
   "failures": []
