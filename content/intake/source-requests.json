@@ -1373,7 +1373,7 @@
       "source_type": "official_consolidated_text_html",
       "source_document_id": "102076346",
       "capture_status": "failed",
-      "capture_error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach pravo.gov.ru - check your internet / WARP connection>"
+      "capture_error": "RuntimeError: Unable to fetch https://pravo.gov.ru/proxy/ips/?docbody=&nd=102076346 after 2 attempts: <urlopen error [WinError 10060] Попытка установить соединение была безуспешной, т.к. от другого компьютера за требуемое время не получен нужный отклик, или было разорвано уже установленное соединение из-за неверного отклика уже подключенного компьютера>"
     },
     {
       "key": "advocacy_amendment_83fz",
@@ -1384,7 +1384,7 @@
       "source_type": "official_amendment_publication",
       "source_document_id": "0001202404220011",
       "capture_status": "failed",
-      "capture_error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 6 attempts: <urlopen error Tunnel connection failed: 503 openhop: cannot reach publication.pravo.gov.ru - check your internet / WARP connection>"
+      "capture_error": "RuntimeError: Unable to fetch https://publication.pravo.gov.ru/document/0001202404220011?index=1 after 2 attempts: <urlopen error [WinError 10060] Попытка установить соединение была безуспешной, т.к. от другого компьютера за требуемое время не получен нужный отклик, или было разорвано уже установленное соединение из-за неверного отклика уже подключенного компьютера>"
     },
     {
       "key": "constitution_minjust_page",
