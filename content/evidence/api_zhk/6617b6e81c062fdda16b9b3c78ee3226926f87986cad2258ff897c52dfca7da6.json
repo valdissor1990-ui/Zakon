@@ -1,0 +1,21 @@
+{
+  "source_key": "api_zhk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-14T10:43:06Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2274612,
+  "sha256": "6617b6e81c062fdda16b9b3c78ee3226926f87986cad2258ff897c52dfca7da6",
+  "evidence_file": "6617b6e81c062fdda16b9b3c78ee3226926f87986cad2258ff897c52dfca7da6.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "127cf137ec8803f55bfb1adb334d3653952e5b288e00b8ee3929589fefcb7e50",
+  "raw_response_bytes": 7856179,
+  "document_id": "370BA400-14C4-4CDB-8A8B-B11F2A1A2F55",
+  "document_name": "Жилищный кодекс Российской Федерации",
+  "document_number": "188-ФЗ",
+  "document_edition": "Редакция №149 от 30.11.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200405586 от 29.12.2004"
+}
