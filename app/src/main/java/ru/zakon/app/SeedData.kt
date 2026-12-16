@@ -20,26 +20,21 @@ internal object SeedData {
             db.rawQuery("SELECT 1 FROM articles WHERE id=? LIMIT 1", arrayOf(id)).use {
                 if (it.moveToFirst()) return
             }
+            // Demo texts must never be mixed into an imported official document.
+            db.rawQuery(
+                "SELECT 1 FROM documents WHERE id=? AND verification_status='seed'", arrayOf(doc)
+            ).use {
+                if (!it.moveToFirst()) return
+            }
             db.execSQL(
                 "INSERT INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
                 arrayOf(id, doc, ord, number, title, body)
             )
         }
-        fun artForce(id: String, doc: String, ord: Int, number: String, title: String, body: String) {
-            db.execSQL(
-                "INSERT OR REPLACE INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
-                arrayOf(id, doc, ord, number, title, body)
-            )
-        }
-        fun docForce(id: String, title: String, type: String, number: String) {
-            db.execSQL(
-                "INSERT OR REPLACE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                arrayOf(id, title, type, number, "справочный текст", "seed")
-            )
-        }
 
-        // Constitution — numbered articles for search
-        docForce("const", "Конституция Российской Федерации", "constitution", "Конституция РФ")
+        // Constitution — numbered articles for search. Non-forcing: an imported
+        // official pack must never be replaced by these demo texts.
+        doc("const", "Конституция Российской Федерации", "constitution", "Конституция РФ")
         val constPairs = listOf(
             "1" to "Российская Федерация — Россия есть демократическое федеративное правовое государство с республиканской формой правления.",
             "2" to "Человек, его права и свободы являются высшей ценностью. Признание, соблюдение и защита прав и свобод человека и гражданина — обязанность государства.",
@@ -76,11 +71,11 @@ internal object SeedData {
             "59" to "Защита Отечества является долгом и обязанностью гражданина Российской Федерации."
         )
         constPairs.forEachIndexed { i, (num, body) ->
-            artForce("const-$num", "const", i + 1, num, "Статья $num", body)
+            art("const-$num", "const", i + 1, num, "Статья $num", body)
         }
 
         // КоАП — expanded seed (reference; cross-check with official sources)
-        docForce("koap", "Кодекс Российской Федерации об административных правонарушениях", "code", "КоАП РФ")
+        doc("koap", "Кодекс Российской Федерации об административных правонарушениях", "code", "КоАП РФ")
         data class A(val n: String, val t: String, val b: String)
         val koap = listOf(
             A("1.1", "Законодательство об административных правонарушениях", "1. Законодательство об административных правонарушениях состоит из настоящего Кодекса и принимаемых в соответствии с ним законов субъектов Российской Федерации об административных правонарушениях."),
@@ -122,7 +117,7 @@ internal object SeedData {
             A("20.25", "Уклонение от исполнения административного наказания", "1. Неуплата административного штрафа в срок, предусмотренный настоящим Кодексом, — влечёт наложение административного штрафа в двукратном размере суммы неуплаченного административного штрафа, но не менее одной тысячи рублей, либо административный арест на срок до пятнадцати суток, либо обязательные работы на срок до пятидесяти часов.")
         )
         koap.forEachIndexed { i, a ->
-            artForce("koap-${a.n.replace('.', '-')}", "koap", i + 1, a.n, a.t, a.b)
+            art("koap-${a.n.replace('.', '-')}", "koap", i + 1, a.n, a.t, a.b)
         }
 
         // Other codes — minimal anchors

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+MAX_BYTES = 25 * 1024 * 1024
+
 
 @dataclass(frozen=True)
 class FetchResult:
@@ -50,6 +52,7 @@ def fetch_https(
     limiter: Optional[RateLimiter] = None,
     timeout_sec: float = 30.0,
     max_retries: int = 3,
+    max_bytes: int = MAX_BYTES,
     user_agent: str = "ZakonContentAgent/0.1 (+offline legal reference builder)",
 ) -> FetchResult:
     """GET url over HTTPS with exponential backoff. Does not parse HTML."""
@@ -66,7 +69,12 @@ def fetch_https(
         try:
             with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
                 status = getattr(resp, "status", 200) or 200
-                body = resp.read()
+                final_url = resp.geturl() if hasattr(resp, "geturl") else url
+                # urllib follows redirects; a downgrade to http:// must not pass.
+                require_https(final_url)
+                body = resp.read(max_bytes + 1)
+                if len(body) > max_bytes:
+                    raise ValueError(f"Response exceeds {max_bytes} bytes: {url}")
                 return FetchResult(
                     url=url,
                     status=int(status),

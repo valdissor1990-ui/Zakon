@@ -238,7 +238,9 @@ private fun ContentUpdateSection(store: LegalStore) {
                             val result = withContext(Dispatchers.IO) {
                                 store.importPackStream(
                                     bytes.inputStream(),
-                                    installedLabelOverride = "Локальный импорт (не проверен)"
+                                    installedLabelOverride = "Локальный импорт (не проверен)",
+                                    // A user-supplied pack cannot claim official verification.
+                                    forcedVerification = "unverified"
                                 )
                             }
                             status = "Импортирован непроверенный пакет: v${result.version}. " +
