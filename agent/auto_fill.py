@@ -359,7 +359,10 @@ def step_pack() -> None:
     previous_pack = ROOT / "content" / "updates" / "pack.json"
     if previous_pack.is_file():
         command.extend(["--previous-pack", str(previous_pack)])
-    run(command, check=True)
+    # Exit code 3 means "content unchanged", not a failure.
+    result = run(command, check=False)
+    if result.returncode not in (0, 3):
+        raise SystemExit(f"Pack build failed with exit code {result.returncode}")
 
 
 def step_database() -> None:

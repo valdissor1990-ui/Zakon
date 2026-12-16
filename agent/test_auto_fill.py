@@ -54,6 +54,7 @@ class StepPackTests(unittest.TestCase):
             pack.write_text("{}", encoding="utf-8")
             with mock.patch.object(auto_fill, "ROOT", root), \
                     mock.patch.object(auto_fill, "run") as run:
+                run.return_value.returncode = 0
                 auto_fill.step_pack()
         command = run.call_args.args[0]
         self.assertIn("--previous-pack", command)
@@ -63,8 +64,24 @@ class StepPackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.object(auto_fill, "ROOT", Path(temporary)), \
                 mock.patch.object(auto_fill, "run") as run:
+            run.return_value.returncode = 0
             auto_fill.step_pack()
         self.assertNotIn("--previous-pack", run.call_args.args[0])
+
+    def test_unchanged_pack_is_not_a_failure(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(auto_fill, "ROOT", Path(temporary)), \
+                mock.patch.object(auto_fill, "run") as run:
+            run.return_value.returncode = 3
+            auto_fill.step_pack()
+
+    def test_refused_pack_fails_the_run(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(auto_fill, "ROOT", Path(temporary)), \
+                mock.patch.object(auto_fill, "run") as run:
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(SystemExit, "exit code 1"):
+                auto_fill.step_pack()
 
 
 if __name__ == "__main__":
