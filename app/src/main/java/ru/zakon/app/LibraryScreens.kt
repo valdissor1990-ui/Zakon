@@ -396,11 +396,31 @@ internal fun stripArticleHeading(body: String, number: String, title: String?): 
     val match = prefix.find(body) ?: return body
     val rest = body.substring(match.range.last + 1).trimStart()
     val heading = title?.trim().orEmpty()
-    return if (heading.isNotEmpty() && rest.startsWith(heading, ignoreCase = true)) {
-        rest.substring(heading.length).trimStart()
-    } else {
-        rest
+    if (heading.isEmpty()) return rest
+    val covered = matchedHeadingEnd(rest, heading) ?: return rest
+    return rest.substring(covered).trimStart()
+}
+
+/**
+ * End of the [rest] prefix that repeats [heading], treating any whitespace run
+ * as equal: packs wrap long headings across lines. Null when it does not match.
+ */
+private fun matchedHeadingEnd(rest: String, heading: String): Int? {
+    var i = 0
+    var j = 0
+    while (j < heading.length) {
+        if (heading[j].isWhitespace()) {
+            if (i == 0 || i >= rest.length || !rest[i].isWhitespace()) return null
+            while (j < heading.length && heading[j].isWhitespace()) j++
+            while (i < rest.length && rest[i].isWhitespace()) i++
+        } else {
+            if (i >= rest.length || !rest[i].equals(heading[j], ignoreCase = true)) return null
+            i++
+            j++
+        }
     }
+    val next = rest.getOrNull(i)
+    return if (next != null && next.isLetterOrDigit()) null else i
 }
 
 @Composable

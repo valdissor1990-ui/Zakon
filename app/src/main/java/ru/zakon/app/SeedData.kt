@@ -20,6 +20,12 @@ internal object SeedData {
             db.rawQuery("SELECT 1 FROM articles WHERE id=? LIMIT 1", arrayOf(id)).use {
                 if (it.moveToFirst()) return
             }
+            // Demo texts must never be mixed into an imported official document.
+            db.rawQuery(
+                "SELECT 1 FROM documents WHERE id=? AND verification_status='seed'", arrayOf(doc)
+            ).use {
+                if (!it.moveToFirst()) return
+            }
             db.execSQL(
                 "INSERT INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
                 arrayOf(id, doc, ord, number, title, body)
