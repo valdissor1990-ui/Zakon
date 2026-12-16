@@ -9,7 +9,7 @@ class ContentQueryTest {
     fun quotesEveryTokenSoFtsOperatorsArePlainText() {
         assertEquals("\"статья\" \"105\"", buildFtsQuery("статья 105"))
         assertEquals("\"NOT\" \"УК\"", buildFtsQuery("NOT УК"))
-        assertEquals("\"a\" \"b\"", buildFtsQuery("a* OR b"))
+        assertEquals("\"a\" \"OR\" \"b\"", buildFtsQuery("a* OR b"))
     }
 
     @Test
