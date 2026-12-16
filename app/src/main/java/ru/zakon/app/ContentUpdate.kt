@@ -239,8 +239,17 @@ private fun ContentUpdateSection(store: LegalStore) {
                     context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }
                         ?: error("Не удалось прочитать файл")
                 }
-                val result = withContext(Dispatchers.IO) { store.importPackJson(text, requireNewer = false) }
-                status = "Импорт: v${result.version}. Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
+                val result = withContext(Dispatchers.IO) {
+                    store.importPackJson(
+                        text,
+                        requireNewer = false,
+                        installedLabelOverride = "Локальный импорт (не проверен)",
+                        // A user-supplied pack cannot claim official verification.
+                        forcedVerification = "unverified"
+                    )
+                }
+                status = "Импортирован непроверенный пакет: v${result.version}. " +
+                    "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
             } catch (e: Exception) {
                 status = "Ошибка: ${e.message}"
             } finally {

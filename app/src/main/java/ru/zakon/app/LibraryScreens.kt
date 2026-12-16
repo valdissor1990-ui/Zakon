@@ -340,12 +340,19 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
             loadError != null -> Text("Ошибка загрузки документа: $loadError", color = MaterialTheme.colorScheme.error)
             doc == null -> Text("Документ не найден в установленной базе.")
             else -> {
-                Text(doc!!.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
+                val currentDoc = requireNotNull(doc)
+                val verificationLabel = when (currentDoc.verificationStatus) {
+                    "single_source" -> "один официальный источник (сверка не проводилась)"
+                    "approved" -> "сверено с несколькими источниками"
+                    "unverified" -> "не проверено"
+                    else -> currentDoc.verificationStatus
+                }
+                Text(currentDoc.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
                 Spacer(Modifier.height(8.dp))
                 Surface(color = LegalSurface, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, LegalLine)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Статус: ${doc!!.legalStatus}", style = MaterialTheme.typography.bodySmall)
-                        Text("Проверка источников: ${doc!!.verificationStatus}", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        Text("Статус: ${currentDoc.legalStatus}", style = MaterialTheme.typography.bodySmall)
+                        Text("Проверка источников: $verificationLabel", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -373,6 +380,47 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
             }
         }
     }
+}
+
+/**
+ * Packs repeat the article heading inside the body ("Статья 23. ..."), while the
+ * screen already renders the number and title. Strip only the duplicated head;
+ * the rest of the norm is returned unchanged.
+ */
+internal fun stripArticleHeading(body: String, number: String, title: String?): String {
+    val prefix = Regex(
+        // The trailing lookahead keeps "Статья 5" from eating "Статья 50".
+        "^\\s*Статья\\s+" + Regex.escape(number) + "(?!\\d)\\s*\\.?\\s*",
+        RegexOption.IGNORE_CASE
+    )
+    val match = prefix.find(body) ?: return body
+    val rest = body.substring(match.range.last + 1).trimStart()
+    val heading = title?.trim().orEmpty()
+    if (heading.isEmpty()) return rest
+    val covered = matchedHeadingEnd(rest, heading) ?: return rest
+    return rest.substring(covered).trimStart()
+}
+
+/**
+ * End of the [rest] prefix that repeats [heading], treating any whitespace run
+ * as equal: packs wrap long headings across lines. Null when it does not match.
+ */
+private fun matchedHeadingEnd(rest: String, heading: String): Int? {
+    var i = 0
+    var j = 0
+    while (j < heading.length) {
+        if (heading[j].isWhitespace()) {
+            if (i == 0 || i >= rest.length || !rest[i].isWhitespace()) return null
+            while (j < heading.length && heading[j].isWhitespace()) j++
+            while (i < rest.length && rest[i].isWhitespace()) i++
+        } else {
+            if (i >= rest.length || !rest[i].equals(heading[j], ignoreCase = true)) return null
+            i++
+            j++
+        }
+    }
+    val next = rest.getOrNull(i)
+    return if (next != null && next.isLetterOrDigit()) null else i
 }
 
 @Composable
@@ -406,10 +454,11 @@ internal fun ArticleScreen(
             loadError != null -> Text("Ошибка: $loadError", color = MaterialTheme.colorScheme.error)
             article == null -> Text("Статья не найдена.")
             else -> {
-                Text("Статья ${article!!.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
-                article!!.title?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = LegalMuted) }
+                val currentArticle = requireNotNull(article)
+                Text("Статья ${currentArticle.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
+                currentArticle.title?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = LegalMuted) }
                 Spacer(Modifier.height(8.dp))
-                Text(article!!.body, style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
+                Text(stripArticleHeading(currentArticle.body, currentArticle.number, currentArticle.title), style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
                 Spacer(Modifier.height(16.dp))
                 Text("Справочный текст. Для юридически значимых действий используйте актуальные официальные источники.", color = LegalMuted, style = MaterialTheme.typography.labelSmall)
             }

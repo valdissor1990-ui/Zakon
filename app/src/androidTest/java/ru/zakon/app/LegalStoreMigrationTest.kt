@@ -50,7 +50,9 @@ class LegalStoreMigrationTest {
             val articles = store.getArticles("legacy-doc")
             assertEquals(1, articles.size)
             assertEquals("legacy-article", articles.single().id)
-            assertEquals("Текст старой статьи должен сохраниться", articles.single().body)
+            assertEquals("Старая статья", articles.single().title)
+            assertEquals("", articles.single().body)
+            assertEquals("Текст старой статьи должен сохраниться", store.getArticle("legacy-article")?.body)
 
             assertTrue("New content DB must exist", contentFile.isFile)
             assertTrue("Legacy DB must not be deleted", legacyFile.isFile)
@@ -154,6 +156,39 @@ class LegalStoreMigrationTest {
             assertTrue("Current DB must remain available", contentFile.isFile)
         } finally {
             invalid.delete()
+            store.close()
+        }
+    }
+
+    @Test
+    fun localJsonImportForcesUnverifiedAndDropsStaleArticles() {
+        val store = LegalStore(context)
+        try {
+            val pack = """
+                {
+                  "version": 11,
+                  "label": "local-test",
+                  "documents": [{
+                    "id": "legacy-doc", "title": "Сохранённый документ", "document_type": "code",
+                    "number": "1", "legal_status": "действует", "verification_status": "approved"
+                  }],
+                  "articles": [{
+                    "id": "fresh-article", "document_id": "legacy-doc", "ordinal": 1,
+                    "number": "2", "title": "Новая статья", "body": "Текст новой статьи"
+                  }]
+                }
+            """.trimIndent()
+            store.importPackJson(
+                pack,
+                installedLabelOverride = "Локальный импорт (не проверен)",
+                forcedVerification = "unverified"
+            )
+
+            assertEquals("unverified", store.getDocument("legacy-doc")?.verificationStatus)
+            assertEquals("Локальный импорт (не проверен)", store.installedPackLabel())
+            assertEquals(null, store.getArticle("legacy-article"))
+            assertEquals("Текст новой статьи", store.getArticle("fresh-article")?.body)
+        } finally {
             store.close()
         }
     }

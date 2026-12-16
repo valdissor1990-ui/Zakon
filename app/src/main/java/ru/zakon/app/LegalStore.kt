@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteStatement
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -214,8 +215,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         else LegalDocument(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))
     }
 
+    // The table of contents needs only number/title: selecting bodies would load
+    // several MB (and parse every row) just to list articles.
     fun getArticles(documentId: String): List<LegalArticle> = readableDatabase.rawQuery(
-        "SELECT id,document_id,number,title,body FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
+        "SELECT id,document_id,number,title,'' FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
     ).use { c ->
         buildList {
             while (c.moveToNext()) add(
@@ -565,12 +568,23 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         return toVersion
     }
 
-    fun importPackJson(json: String, requireNewer: Boolean = false): PackImportResult {
+    fun importPackJson(
+        json: String,
+        requireNewer: Boolean = false,
+        installedLabelOverride: String? = null,
+        forcedVerification: String? = null
+    ): PackImportResult {
         val db = writableDatabase
-        return importPackJsonInto(db, json, requireNewer)
+        return importPackJsonInto(db, json, requireNewer, installedLabelOverride, forcedVerification)
     }
 
-    private fun importPackJsonInto(db: SQLiteDatabase, json: String, requireNewer: Boolean): PackImportResult {
+    private fun importPackJsonInto(
+        db: SQLiteDatabase,
+        json: String,
+        requireNewer: Boolean,
+        installedLabelOverride: String?,
+        forcedVerification: String?
+    ): PackImportResult {
         val root = JSONObject(json)
         val version = root.optInt("version", 0)
         val label = root.optString("label", "pack")
@@ -580,8 +594,18 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
 
         val docs = root.optJSONArray("documents") ?: JSONArray()
         val arts = root.optJSONArray("articles") ?: JSONArray()
+        require(arts.length() > 0) { "Пакет не содержит статей" }
         var docCount = 0
         var artCount = 0
+
+        // Track what this pack contains, so articles that disappeared from the
+        // official text (repealed or merged norms) do not stay searchable forever.
+        db.execSQL("CREATE TEMP TABLE IF NOT EXISTS imported_docs(id TEXT PRIMARY KEY)")
+        db.execSQL("CREATE TEMP TABLE IF NOT EXISTS imported_articles(id TEXT PRIMARY KEY)")
+        db.execSQL("DELETE FROM imported_docs")
+        db.execSQL("DELETE FROM imported_articles")
+        val markDocument = db.compileStatement("INSERT OR IGNORE INTO imported_docs(id) VALUES(?)")
+        val markArticle = db.compileStatement("INSERT OR IGNORE INTO imported_articles(id) VALUES(?)")
 
         db.beginTransaction()
         try {
@@ -593,7 +617,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     o.optString("document_type", "code"),
                     o.optString("number", ""),
                     o.optString("legal_status", "справочный текст"),
-                    o.optString("verification_status", "pack")
+                    forcedVerification ?: o.optString("verification_status", "pack")
                 )
                 val changed = db.update(
                     "documents",
@@ -609,6 +633,8 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     "INSERT INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
                     arrayOf(id, *values)
                 )
+                markDocument.bindString(1, id)
+                markDocument.executeInsert()
                 docCount++
             }
             for (i in 0 until arts.length()) {
@@ -619,7 +645,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     if (!c.moveToFirst()) {
                         db.execSQL(
                             "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                            arrayOf(documentId, documentId, "code", "", "справочный текст", "pack")
+                            arrayOf(documentId, documentId, "code", "", "справочный текст", forcedVerification ?: "pack")
                         )
                     }
                 }
@@ -635,15 +661,28 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     articleValues.put("id", id)
                     db.insertOrThrow("articles", null, articleValues)
                 }
+                markArticle.bindString(1, id)
+                markArticle.executeInsert()
                 artCount++
             }
-            if (version > 0) writeContentMetadata(db, version, label)
+            // Only documents present in this pack are swept: a partial local
+            // import must not erase articles of documents it does not contain.
+            db.execSQL(
+                """DELETE FROM articles
+                WHERE document_id IN (SELECT id FROM imported_docs)
+                    AND id NOT IN (SELECT id FROM imported_articles)"""
+            )
+            val installedLabel = installedLabelOverride ?: label
+            if (version > 0) writeContentMetadata(db, version, installedLabel)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markDocument.close()
+            markArticle.close()
         }
 
-        if (version > 0) metaPrefs.edit().putInt("pack_version", version).putString("pack_label", label).apply()
+        val installedLabel = installedLabelOverride ?: label
+        if (version > 0) metaPrefs.edit().putInt("pack_version", version).putString("pack_label", installedLabel).apply()
         return PackImportResult(version, label, docCount, artCount)
     }
 }
