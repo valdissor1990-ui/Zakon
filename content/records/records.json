@@ -2,8 +2,8 @@
   "release": {
     "version": "0.2.0-auto",
     "version_code": 8,
-    "created_at": "2026-12-14T10:47:21Z",
-    "effective_as_of": "2026-12-14",
+    "created_at": "2026-12-16T09:36:43Z",
+    "effective_as_of": "2026-12-16",
     "notes": "Auto-filled from the official Minjust NPA search portal (single-source policy); no cross-check is claimed."
   },
   "sources": [
@@ -310,12 +310,12 @@
       "publisher": "Министерство юстиции Российской Федерации",
       "official_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
       "source_type": "official_consolidated_text_minjust_api",
-      "retrieved_at": "2026-12-14T10:43:56Z",
+      "retrieved_at": "2026-12-16T09:33:13Z",
       "source_document_id": "ru-budget-code",
-      "sha256": "2dcb633fdfa7611eb7bcb1acbf7972d8032d6ec4f058ad67720844edca738a5d",
+      "sha256": "bedf6768a0e865882602c7d13939d6360e329866187ee4c9b15d9d415f1a9d7c",
       "notes": "Auto-captured official original; used under single-source policy",
       "evidence_mode": "official_field_copy_no_rewrite",
-      "raw_response_sha256": "f2001ef2cc5eb9d71b8968069ae937971ad802bd224e48deea7e0de018897044"
+      "raw_response_sha256": "2fb0dbf11395cf4a2eaa9d0e300ea43ea92315062e13298cb0b9f31ebdb558f3"
     },
     {
       "key": "api_vk",
@@ -77913,16 +77913,16 @@
       "jurisdiction": "RU",
       "primary_source_key": "api_bk",
       "source_revision": "Редакция №213 от 02.11.2026",
-      "verified_at": "2026-12-14",
+      "verified_at": "2026-12-16",
       "verification_status": "single_source",
       "text_sha256": "d0a784fe9f6d3298e7a2d1ba82445d3dca2c8e1dcd1f3e09ec4f7137d150ef7a",
       "source_checks": [
         {
           "source_key": "api_bk",
           "status": "match",
-          "retrieved_at": "2026-12-14T10:43:56Z",
+          "retrieved_at": "2026-12-16T09:33:13Z",
           "source_document_id": "ru-budget-code",
-          "sha256": "2dcb633fdfa7611eb7bcb1acbf7972d8032d6ec4f058ad67720844edca738a5d",
+          "sha256": "bedf6768a0e865882602c7d13939d6360e329866187ee4c9b15d9d415f1a9d7c",
           "comparison_notes": "Auto-filled from single official Minjust capture (single-source policy). Revision currency not independently verified."
         }
       ],
