@@ -769,7 +769,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 }
 
-/** Quotes every token so FTS4 operators (AND/OR/NOT/NEAR/*/-, quotes) are treated as plain text. */
+/** Quotes every token so FTS4 operators (AND, OR, NOT, NEAR, wildcards, quotes) are plain text. */
 internal fun buildFtsQuery(query: String): String =
     Regex("[\\p{L}\\p{N}]+").findAll(query)
         .map { it.value }
