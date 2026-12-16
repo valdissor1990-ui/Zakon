@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -186,7 +187,7 @@ class LegalStoreMigrationTest {
 
             assertEquals("unverified", store.getDocument("legacy-doc")?.verificationStatus)
             assertEquals("Локальный импорт (не проверен)", store.installedPackLabel())
-            assertEquals(null, store.getArticle("legacy-article"))
+            assertNull(store.getArticle("legacy-article"))
             assertEquals("Текст новой статьи", store.getArticle("fresh-article")?.body)
         } finally {
             store.close()

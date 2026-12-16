@@ -28,8 +28,18 @@ jobs:
         with:
           gradle-version: "8.13"
       - name: Run Android tests, lint and build
-        run: gradle testDebugUnitTest lintDebug assembleDebug
+        # assembleDebugAndroidTest compiles the migration tests even when no emulator is available.
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+      - name: Check KVM availability
+        id: kvm
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Run database migration tests on Android 8 (API 26)
+        if: steps.kvm.outputs.available == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 26
