@@ -31,7 +31,7 @@ jobs:
       - name: Checkout auto-fill branch
         uses: actions/checkout@v7
         with:
-          ref: content/single-source-fill
+          ref: main
           persist-credentials: true
 
       - uses: actions/setup-python@v7
@@ -80,13 +80,13 @@ jobs:
           fi
           git commit -m "content: auto-fill from official captures $(date -u +%Y-%m-%d)"
           for attempt in 1 2 3 4 5; do
-            git fetch origin content/single-source-fill
+            git fetch origin main
             if ! git rebase FETCH_HEAD; then
               git rebase --abort || true
               echo "Rebase conflict; aborting push."
               exit 1
             fi
-            if git push origin HEAD:refs/heads/content/single-source-fill; then
+            if git push origin HEAD:refs/heads/main; then
               exit 0
             fi
             sleep "$((attempt * 2))"

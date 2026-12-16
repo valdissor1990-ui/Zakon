@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$branch = 'content/single-source-fill'
+$branch = 'main'
 $logDir = Join-Path $env:LOCALAPPDATA 'Zakon'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log = Join-Path $logDir 'autofill.log'
