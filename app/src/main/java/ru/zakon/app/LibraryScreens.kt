@@ -382,6 +382,27 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
     }
 }
 
+/**
+ * Packs repeat the article heading inside the body ("Статья 23. ..."), while the
+ * screen already renders the number and title. Strip only the duplicated head;
+ * the rest of the norm is returned unchanged.
+ */
+internal fun stripArticleHeading(body: String, number: String, title: String?): String {
+    val prefix = Regex(
+        // The trailing lookahead keeps "Статья 5" from eating "Статья 50".
+        "^\\s*Статья\\s+" + Regex.escape(number) + "(?!\\d)\\s*\\.?\\s*",
+        RegexOption.IGNORE_CASE
+    )
+    val match = prefix.find(body) ?: return body
+    val rest = body.substring(match.range.last + 1).trimStart()
+    val heading = title?.trim().orEmpty()
+    return if (heading.isNotEmpty() && rest.startsWith(heading, ignoreCase = true)) {
+        rest.substring(heading.length).trimStart()
+    } else {
+        rest
+    }
+}
+
 @Composable
 internal fun ArticleScreen(
     store: LegalStore,
@@ -417,7 +438,7 @@ internal fun ArticleScreen(
                 Text("Статья ${currentArticle.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
                 currentArticle.title?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = LegalMuted) }
                 Spacer(Modifier.height(8.dp))
-                Text(currentArticle.body, style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
+                Text(stripArticleHeading(currentArticle.body, currentArticle.number, currentArticle.title), style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
                 Spacer(Modifier.height(16.dp))
                 Text("Справочный текст. Для юридически значимых действий используйте актуальные официальные источники.", color = LegalMuted, style = MaterialTheme.typography.labelSmall)
             }

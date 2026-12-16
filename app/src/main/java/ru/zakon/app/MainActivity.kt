@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,10 +66,15 @@ private val LightBorder = Color(0xFFD0D7E2)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ZakonApp(store: LegalStore) {
-    val stack = remember { mutableStateListOf("home") }
+    val stack = rememberSaveable(
+        saver = listSaver<SnapshotStateList<String>, String>(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() }
+        )
+    ) { mutableStateListOf("home") }
     val route = stack.last()
     val isHome = route == "home"
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val navigate: (String) -> Unit = { stack.add(it) }
     val goHome: () -> Unit = { stack.clear(); stack.add("home") }
     val back: () -> Unit = {

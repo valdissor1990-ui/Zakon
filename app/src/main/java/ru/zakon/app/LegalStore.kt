@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteStatement
 import android.util.JsonReader
 import android.util.JsonToken
 import java.io.BufferedInputStream
@@ -44,7 +45,7 @@ data class PackImportResult(
     val articlesUpserted: Int
 )
 
-class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "zakon-local.db", null, 8) {
+class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "zakon-local.db", null, 9) {
 
     private val appContext = context.applicationContext
     private val metaPrefs = appContext.getSharedPreferences("zakon_content_meta", Context.MODE_PRIVATE)
@@ -74,9 +75,30 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             seedFromAssetsOrFallback(db)
         }
         if (oldVersion < 8) {
-            db.execSQL("DELETE FROM articles WHERE document_id IN ('koap','const')")
-            db.execSQL("DELETE FROM documents WHERE id IN ('koap','const')")
+            // Only demo seeds are replaced. Devices that already imported the official
+            // package keep their KOAP/Constitution texts; deleting them left demo
+            // stubs while pack_version still claimed the base was current.
+            db.execSQL(
+                "DELETE FROM articles WHERE document_id IN ('koap','const') " +
+                    "AND document_id IN (SELECT id FROM documents WHERE verification_status='seed')"
+            )
+            db.execSQL("DELETE FROM documents WHERE id IN ('koap','const') AND verification_status='seed'")
             seedFromAssetsOrFallback(db)
+        }
+        if (oldVersion < 9) {
+            dropFtsTriggers(db)
+            createFtsTriggers(db)
+            // v8 replaced the official KOAP/Constitution with seeds on some
+            // devices. Ask for a fresh download instead of reporting "up to date".
+            if (installedPackVersion() > 0) {
+                val koapArticles = db.rawQuery(
+                    "SELECT count(*) FROM articles WHERE document_id='koap'", null
+                ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+                if (koapArticles < 100) {
+                    metaPrefs.edit().putInt("pack_version", 0)
+                        .putString("pack_label", "требуется обновление").apply()
+                }
+            }
         }
     }
 
@@ -97,6 +119,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         db.execSQL(
             "CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts4(article_id UNINDEXED, document_title, article_number, article_title, body, tokenize=unicode61)"
         )
+        createFtsTriggers(db)
+    }
+
+    private fun createFtsTriggers(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TRIGGER IF NOT EXISTS articles_fts_insert AFTER INSERT ON articles BEGIN
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
@@ -108,20 +134,39 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             DELETE FROM articles_fts WHERE article_id=OLD.id;
         END"""
         )
+        // Reindex only when indexed content really changes: a pack import rewrites
+        // every row, and an unconditional DELETE by UNINDEXED article_id scans the
+        // whole FTS table per row (measured ~30 s for 9k articles).
         db.execSQL(
-            """CREATE TRIGGER IF NOT EXISTS articles_fts_update AFTER UPDATE ON articles BEGIN
+            """CREATE TRIGGER IF NOT EXISTS articles_fts_update
+            AFTER UPDATE OF body, title, number, document_id ON articles
+            WHEN OLD.body IS NOT NEW.body OR OLD.title IS NOT NEW.title
+                OR OLD.number IS NOT NEW.number OR OLD.document_id IS NOT NEW.document_id
+            BEGIN
             DELETE FROM articles_fts WHERE article_id=OLD.id;
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
             SELECT NEW.id,d.title,NEW.number,COALESCE(NEW.title,''),NEW.body FROM documents d WHERE d.id=NEW.document_id;
         END"""
         )
         db.execSQL(
-            """CREATE TRIGGER IF NOT EXISTS documents_fts_title_update AFTER UPDATE OF title ON documents BEGIN
+            """CREATE TRIGGER IF NOT EXISTS documents_fts_title_update
+            AFTER UPDATE OF title ON documents
+            WHEN OLD.title IS NOT NEW.title
+            BEGIN
             DELETE FROM articles_fts WHERE article_id IN (SELECT id FROM articles WHERE document_id=NEW.id);
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
             SELECT a.id,NEW.title,a.number,COALESCE(a.title,''),a.body FROM articles a WHERE a.document_id=NEW.id;
         END"""
         )
+    }
+
+    private fun dropFtsTriggers(db: SQLiteDatabase) {
+        for (name in listOf(
+            "articles_fts_insert", "articles_fts_delete",
+            "articles_fts_update", "documents_fts_title_update"
+        )) {
+            db.execSQL("DROP TRIGGER IF EXISTS $name")
+        }
     }
 
     private fun seedFromAssetsOrFallback(db: SQLiteDatabase) {
@@ -152,9 +197,9 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         }
     }
 
-    fun installedPackVersion(): Int = metaPrefs.getInt("pack_version", 5)
+    fun installedPackVersion(): Int = metaPrefs.getInt("pack_version", 0)
 
-    fun installedPackLabel(): String = metaPrefs.getString("pack_label", "встроенная") ?: "встроенная"
+    fun installedPackLabel(): String = metaPrefs.getString("pack_label", "не загружена") ?: "не загружена"
 
     private fun setInstalledPack(version: Int, label: String) {
         metaPrefs.edit().putInt("pack_version", version).putString("pack_label", label).apply()
@@ -177,8 +222,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         else LegalDocument(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))
     }
 
+    // The table of contents needs only number/title: selecting bodies would load
+    // several MB (and parse every row) just to list articles.
     fun getArticles(documentId: String): List<LegalArticle> = readableDatabase.rawQuery(
-        "SELECT id,document_id,number,title,body FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
+        "SELECT id,document_id,number,title,'' FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
     ).use { c ->
         buildList {
             while (c.moveToNext()) add(
@@ -229,16 +276,18 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
 
     fun importPackStream(
         input: InputStream,
-        installedLabelOverride: String? = null
+        installedLabelOverride: String? = null,
+        forcedVerification: String? = null
     ): PackImportResult {
         val db = writableDatabase
-        return importPackInto(db, input, installedLabelOverride)
+        return importPackInto(db, input, installedLabelOverride, forcedVerification)
     }
 
     private fun importPackInto(
         db: SQLiteDatabase,
         input: InputStream,
-        installedLabelOverride: String? = null
+        installedLabelOverride: String? = null,
+        forcedVerification: String? = null
     ): PackImportResult {
         var version = 0
         var label = "pack"
@@ -249,6 +298,14 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         // for it needs several times that in heap and crashes low-RAM devices.
         val reader = JsonReader(InputStreamReader(maybeGunzip(input), Charsets.UTF_8))
         reader.isLenient = false
+        // Track what this pack contains, so articles that disappeared from the
+        // official text (repealed or merged norms) do not stay searchable forever.
+        db.execSQL("CREATE TEMP TABLE IF NOT EXISTS imported_docs(id TEXT PRIMARY KEY)")
+        db.execSQL("CREATE TEMP TABLE IF NOT EXISTS imported_articles(id TEXT PRIMARY KEY)")
+        db.execSQL("DELETE FROM imported_docs")
+        db.execSQL("DELETE FROM imported_articles")
+        val markDocument = db.compileStatement("INSERT OR IGNORE INTO imported_docs(id) VALUES(?)")
+        val markArticle = db.compileStatement("INSERT OR IGNORE INTO imported_articles(id) VALUES(?)")
         db.beginTransaction()
         try {
             reader.beginObject()
@@ -259,7 +316,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     "documents" -> {
                         reader.beginArray()
                         while (reader.hasNext()) {
-                            upsertDocument(db, reader)
+                            upsertDocument(db, reader, markDocument, forcedVerification)
                             docCount++
                         }
                         reader.endArray()
@@ -267,7 +324,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     "articles" -> {
                         reader.beginArray()
                         while (reader.hasNext()) {
-                            upsertArticle(db, reader)
+                            upsertArticle(db, reader, markArticle, forcedVerification)
                             artCount++
                         }
                         reader.endArray()
@@ -277,17 +334,31 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             }
             reader.endObject()
             require(artCount > 0) { "Пакет не содержит статей" }
+            // Only documents present in this pack are swept: a partial local
+            // import must not erase articles of documents it does not contain.
+            db.execSQL(
+                """DELETE FROM articles
+                WHERE document_id IN (SELECT id FROM imported_docs)
+                    AND id NOT IN (SELECT id FROM imported_articles)"""
+            )
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
             reader.close()
+            markDocument.close()
+            markArticle.close()
         }
 
         if (version > 0) setInstalledPack(version, installedLabelOverride ?: label)
         return PackImportResult(version, label, docCount, artCount)
     }
 
-    private fun upsertDocument(db: SQLiteDatabase, reader: JsonReader) {
+    private fun upsertDocument(
+        db: SQLiteDatabase,
+        reader: JsonReader,
+        mark: SQLiteStatement,
+        forcedVerification: String?
+    ) {
         var id = ""
         var title = ""
         var type = "code"
@@ -309,6 +380,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         reader.endObject()
         require(id.isNotEmpty()) { "Документ без id" }
         if (title.isEmpty()) title = id
+        if (forcedVerification != null) verification = forcedVerification
         // UPDATE then INSERT — avoids CASCADE delete of articles (ZAK-07)
         val updated = db.compileStatement(
             "UPDATE documents SET title=?,document_type=?,number=?,legal_status=?,verification_status=? WHERE id=?"
@@ -327,9 +399,16 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 arrayOf(id, title, type, number, legalStatus, verification)
             )
         }
+        mark.bindString(1, id)
+        mark.executeInsert()
     }
 
-    private fun upsertArticle(db: SQLiteDatabase, reader: JsonReader) {
+    private fun upsertArticle(
+        db: SQLiteDatabase,
+        reader: JsonReader,
+        mark: SQLiteStatement,
+        forcedVerification: String?
+    ) {
         var id = ""
         var documentId = ""
         var ordinal = 0
@@ -359,7 +438,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             if (!c.moveToFirst()) {
                 db.execSQL(
                     "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                    arrayOf(documentId, documentId, "code", "", "справочный текст", "pack")
+                    arrayOf(documentId, documentId, "code", "", "справочный текст", forcedVerification ?: "pack")
                 )
             }
         }
@@ -382,6 +461,8 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 arrayOf(id, documentId, ordinal, number, title, body)
             )
         }
+        mark.bindString(1, id)
+        mark.executeInsert()
     }
 }
 
