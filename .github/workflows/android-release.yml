@@ -1,0 +1,118 @@
+name: Android Release (signed)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (X.Y.Z)"
+        required: true
+        default: "0.1.0"
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK platform and build tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build bundled legal content
+        run: |
+          set -euo pipefail
+          python agent/build_database.py --records content/records/records.json --output dist/content
+          mkdir -p app/src/main/assets/content
+          cp dist/content/manifest.json app/src/main/assets/content/manifest.json
+          gzip -9 -c dist/content/zakon-content.sqlite > app/src/main/assets/content/zakon-content.sqlite.gz
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.13"
+      - name: Resolve release version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${{ inputs.version }}"
+            TAG="v${VERSION}"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must use X.Y.Z (got: $VERSION)"
+            exit 1
+          fi
+          CODE=$(VERSION="$VERSION" python -c "import os; p=[int(x) for x in os.environ['VERSION'].split('.')]; print(p[0]*10000+p[1]*100+p[2])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Repository secret KEYSTORE_BASE64 is not configured."; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+      - name: Run unit tests and lint
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.version }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: gradle -PreleaseVersionName="$VERSION_NAME" -PreleaseVersionCode="$VERSION_CODE" testDebugUnitTest lintDebug
+      - name: Build signed APK and AAB
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ steps.ver.outputs.version }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          set -euo pipefail
+          gradle \
+            -PreleaseVersionName="$VERSION_NAME" \
+            -PreleaseVersionCode="$VERSION_CODE" \
+            -PreleaseStoreFile=app/release.keystore \
+            -PreleaseStorePassword="$KEYSTORE_PASSWORD" \
+            -PreleaseKeyAlias="$KEY_ALIAS" \
+            -PreleaseKeyPassword="$KEY_PASSWORD" \
+            assembleRelease bundleRelease
+      - name: Prepare artifacts and wipe keystore
+        run: |
+          set -euo pipefail
+          rm -f app/release.keystore
+          cp app/build/outputs/apk/release/app-release.apk "Zakon-${{ steps.ver.outputs.version }}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "Zakon-${{ steps.ver.outputs.version }}.aab"
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "ЗаконЪ ${{ steps.ver.outputs.version }}"
+          body: |
+            Подписанный релиз приложения «ЗаконЪ» версии ${{ steps.ver.outputs.version }}.
+
+            Встроенная правовая база: 26 документов, 9355 статей (single-source, Минюст России).
+            Фоновое обновление контента проверяет подписанный манифест раз в 24 часа.
+          files: |
+            Zakon-${{ steps.ver.outputs.version }}.apk
+            Zakon-${{ steps.ver.outputs.version }}.aab
+          fail_on_unmatched_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

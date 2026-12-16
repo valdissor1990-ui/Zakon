@@ -1,0 +1,60 @@
+name: Content freshness watch
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check published content age
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > stale.txt
+          import datetime, json, pathlib
+          path = pathlib.Path("content/updates/release-manifest.json")
+          now = datetime.datetime.now(datetime.timezone.utc)
+          if not path.is_file():
+              print("release-manifest.json отсутствует")
+              print("missing")
+          else:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              stamp = data.get("created_at") or data.get("effective_as_of")
+              if not stamp:
+                  print("в манифесте нет даты выпуска")
+                  print("missing")
+              else:
+                  if len(stamp) == 10:
+                      dt = datetime.datetime.fromisoformat(stamp).replace(tzinfo=datetime.timezone.utc)
+                  else:
+                      dt = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                  age = (now - dt).total_seconds() / 3600
+                  print(f"Возраст опубликованного манифеста: {age:.1f} ч (created_at={stamp})")
+                  print("stale" if age > 48 else "fresh")
+          PY
+          cat stale.txt
+          STATUS=$(tail -n 1 stale.txt)
+          DETAIL=$(head -n -1 stale.txt | tr '\n' ' ')
+          if [ "$STATUS" = "stale" ] || [ "$STATUS" = "missing" ]; then
+            gh label create content-stale --color d93f0b --force >/dev/null 2>&1 || true
+            EXISTING=$(gh issue list --label content-stale --state open --json number --jq '.[0].number // empty')
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body "Проверка свежести: $DETAIL"
+            else
+              gh issue create \
+                --title "Контент устарел: $DETAIL" \
+                --label content-stale \
+                --body "Автоматическая проверка: $DETAIL. Запустите agent/update_content_local.ps1 и подтвердите content-release.yml."
+            fi
+          else
+            echo "Контент свежий."
+          fi

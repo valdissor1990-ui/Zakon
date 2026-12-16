@@ -24,6 +24,16 @@ jobs:
           packages: 'platform-tools'
       - name: Install Android SDK platform and build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build bundled legal content
+        run: |
+          set -euo pipefail
+          python agent/build_database.py --records content/records/records.json --output dist/content
+          mkdir -p app/src/main/assets/content
+          cp dist/content/manifest.json app/src/main/assets/content/manifest.json
+          gzip -9 -c dist/content/zakon-content.sqlite > app/src/main/assets/content/zakon-content.sqlite.gz
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.13"

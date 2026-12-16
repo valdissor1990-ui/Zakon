@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "version_code": 8,
+  "content_version": "0.2.0-auto",
+  "created_at": "2026-12-16T09:36:43Z",
+  "effective_as_of": "2026-12-16",
+  "database": {
+    "file": "zakon-content.sqlite",
+    "sha256": "95daa0f1b73d0cea650ab1776ed53554937c4f86d27e16f86b94eb26b29ca78a"
+  },
+  "validation": {
+    "status": "draft",
+    "documents": 26,
+    "manual_approval_required": true
+  }
+}

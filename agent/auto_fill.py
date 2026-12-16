@@ -321,10 +321,19 @@ def step_records(indexed_keys: list[str]) -> int:
         json.dumps(existing.get("documents", []), ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
     content_changed = content_digest != previous_digest
+    previous_code = int(previous_release.get("version_code") or 8)
+    # A new content release must get a higher version_code for the app update
+    # check, manifest validation and delta generation to accept it.
+    version_code = previous_code + 1 if (content_changed and previous_release) else previous_code
+    content_version = (
+        f"0.2.{version_code}-auto"
+        if content_changed and previous_release
+        else (previous_release.get("version") or "0.2.0-auto")
+    )
     records = {
         "release": {
-            "version": previous_release.get("version") or "0.2.0-auto",
-            "version_code": int(previous_release.get("version_code") or 8),
+            "version": content_version,
+            "version_code": version_code,
             "created_at": now if content_changed or not previous_release else previous_release.get("created_at", now),
             "effective_as_of": (
                 now[:10] if content_changed or not previous_release

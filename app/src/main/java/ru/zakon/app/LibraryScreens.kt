@@ -353,6 +353,15 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Статус: ${currentDoc.legalStatus}", style = MaterialTheme.typography.bodySmall)
                         Text("Проверка источников: $verificationLabel", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        currentDoc.effectiveFrom?.let {
+                            Text("Редакция действует с: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
+                        currentDoc.verifiedAt?.let {
+                            Text("Дата проверки: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
+                        currentDoc.sourceRevision?.let {
+                            Text("Источник: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

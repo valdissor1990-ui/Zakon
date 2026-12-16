@@ -14,7 +14,10 @@ data class LegalDocument(
     val documentType: String,
     val number: String,
     val legalStatus: String,
-    val verificationStatus: String
+    val verificationStatus: String,
+    val sourceRevision: String? = null,
+    val verifiedAt: String? = null,
+    val effectiveFrom: String? = null
 )
 
 data class LegalArticle(
@@ -40,10 +43,11 @@ data class PackImportResult(
     val articlesUpserted: Int
 )
 
-class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "zakon-content.db", null, 10) {
+class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "zakon-content.db", null, 11) {
     companion object {
         // Serialize installs even if more than one screen requests an update at the same time.
         private val databaseInstallLock = Any()
+        private const val BUNDLED_DB_MAX_EXPANDED_BYTES = 512L * 1024 * 1024
     }
 
 
@@ -120,8 +124,18 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         if (oldVersion < 10) {
             db.execSQL("CREATE TABLE IF NOT EXISTS content_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         }
+        ensureDocumentMetadataColumns(db)
         // Schema upgrades must never seed or overwrite legal content.
         // Content is delivered independently as a verified SQLite release.
+    }
+
+    private fun ensureDocumentMetadataColumns(db: SQLiteDatabase) {
+        val existing = db.rawQuery("PRAGMA table_info(documents)", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(1)) }
+        }
+        for (column in listOf("source_revision", "verified_at", "effective_from")) {
+            if (column !in existing) db.execSQL("ALTER TABLE documents ADD COLUMN $column TEXT")
+        }
     }
 
     private fun createSchema(db: SQLiteDatabase) {
@@ -130,7 +144,8 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             """CREATE TABLE IF NOT EXISTS documents (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, document_type TEXT NOT NULL DEFAULT '',
             number TEXT NOT NULL DEFAULT '', legal_status TEXT NOT NULL DEFAULT 'не проверен',
-            verification_status TEXT NOT NULL DEFAULT 'unverified')"""
+            verification_status TEXT NOT NULL DEFAULT 'unverified',
+            source_revision TEXT, verified_at TEXT, effective_from TEXT)"""
         )
         db.execSQL(
             """CREATE TABLE IF NOT EXISTS articles (
@@ -199,21 +214,25 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 
     fun getDocuments(): List<LegalDocument> = readableDatabase.rawQuery(
-        "SELECT id,title,document_type,number,legal_status,verification_status FROM documents ORDER BY title", null
+        "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents ORDER BY title", null
     ).use { c ->
         buildList {
-            while (c.moveToNext()) add(
-                LegalDocument(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))
-            )
+            while (c.moveToNext()) add(readDocument(c))
         }
     }
 
     fun getDocument(id: String): LegalDocument? = readableDatabase.rawQuery(
-        "SELECT id,title,document_type,number,legal_status,verification_status FROM documents WHERE id=?", arrayOf(id)
+        "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents WHERE id=?", arrayOf(id)
     ).use { c ->
-        if (!c.moveToFirst()) null
-        else LegalDocument(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))
+        if (!c.moveToFirst()) null else readDocument(c)
     }
+
+    private fun readDocument(c: android.database.Cursor) = LegalDocument(
+        c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+        c.getString(6)?.takeIf { it.isNotBlank() },
+        c.getString(7)?.takeIf { it.isNotBlank() },
+        c.getString(8)?.takeIf { it.isNotBlank() }
+    )
 
     // The table of contents needs only number/title: selecting bodies would load
     // several MB (and parse every row) just to list articles.
@@ -236,12 +255,14 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
 
     fun search(query: String): List<SearchHit> {
         val db = readableDatabase
+        val ftsQuery = buildFtsQuery(query)
+        if (ftsQuery.isEmpty()) return emptyList()
         try {
             return db.rawQuery(
                 """SELECT a.id,d.title,a.number,a.title,substr(a.body,1,240)
                 FROM articles_fts f JOIN articles a ON a.id=f.article_id JOIN documents d ON d.id=a.document_id
                 WHERE articles_fts MATCH ? ORDER BY d.title,a.ordinal LIMIT 100""".trimIndent(),
-                arrayOf(query)
+                arrayOf(ftsQuery)
             ).use { c ->
                 buildList {
                     while (c.moveToNext()) add(
@@ -250,11 +271,12 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 }
             }
         } catch (_: SQLiteException) {
-            val pattern = "%$query%"
+            val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            val pattern = "%$escaped%"
             return db.rawQuery(
                 """SELECT a.id,d.title,a.number,a.title,substr(a.body,1,240)
                 FROM articles a JOIN documents d ON d.id=a.document_id
-                WHERE a.number LIKE ? OR COALESCE(a.title,'') LIKE ? OR a.body LIKE ? OR d.title LIKE ?
+                WHERE a.number LIKE ? ESCAPE '\' OR COALESCE(a.title,'') LIKE ? ESCAPE '\' OR a.body LIKE ? ESCAPE '\' OR d.title LIKE ? ESCAPE '\'
                 ORDER BY d.title,a.ordinal LIMIT 100""".trimIndent(),
                 arrayOf(pattern, pattern, pattern, pattern)
             ).use { c ->
@@ -268,10 +290,61 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 
     /**
+     * First-launch install of the bundled content database. Assets ship inside the
+     * signed APK, so the bundled release is trusted without the network manifest.
+     */
+    fun ensureBundledContentInstalled(): Boolean {
+        if (installedPackVersion() > 0 && getDocuments().isNotEmpty()) return true
+        val manifestText = try {
+            appContext.assets.open("content/manifest.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (_: Exception) {
+            return false
+        }
+        val manifest = try { org.json.JSONObject(manifestText) } catch (_: Exception) { return false }
+        val version = manifest.optInt("version_code", 0)
+        if (version <= 0) return false
+        val label = manifest.optString("content_version", "")
+            .ifBlank { manifest.optString("effective_as_of", "") }
+            .ifBlank { "встроенная база" }
+        if (installedPackVersion() >= version && getDocuments().isNotEmpty()) return true
+        val sqliteFile = java.io.File(appContext.cacheDir, "bundled-content.sqlite")
+        try {
+            appContext.assets.open("content/zakon-content.sqlite.gz").use { raw ->
+                java.util.zip.GZIPInputStream(raw).use { gz ->
+                    sqliteFile.outputStream().buffered().use { out ->
+                        copyBoundedForStore(gz, out, BUNDLED_DB_MAX_EXPANDED_BYTES)
+                    }
+                }
+            }
+            installDatabaseFile(sqliteFile, version, label, requireValidated = false)
+            return getDocuments().isNotEmpty()
+        } finally {
+            sqliteFile.delete()
+        }
+    }
+
+    private fun copyBoundedForStore(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maxBytes) { "Встроенная база превышает допустимый размер" }
+            output.write(buffer, 0, count)
+        }
+    }
+
+    /**
      * Atomically installs a prebuilt content SQLite database.
      * The caller must verify the downloaded SHA-256 before calling this method.
      */
-    fun installDatabaseFile(source: java.io.File, version: Int, label: String): Int =
+    fun installDatabaseFile(
+        source: java.io.File,
+        version: Int,
+        label: String,
+        requireValidated: Boolean = true
+    ): Int =
         synchronized(databaseInstallLock) {
             require(source.isFile && source.length() > 0L) { "Файл базы пуст или отсутствует" }
 
@@ -287,7 +360,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     "Не удалось восстановить резервную базу; файл сохранён: ${backup.absolutePath}"
                 }
                 try {
-                    validateContentDatabase(target)
+                    validateContentDatabase(target, requireValidated)
                 } catch (failure: Exception) {
                     if (!target.renameTo(backup)) {
                         throw IllegalStateException(
@@ -301,7 +374,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 // A valid target means the previous install completed and only backup cleanup was interrupted.
                 var targetIsValid = true
                 try {
-                    validateContentDatabase(target)
+                    validateContentDatabase(target, requireValidated)
                 } catch (targetFailure: Exception) {
                     targetIsValid = false
                     if (!target.delete()) {
@@ -317,7 +390,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                         )
                     }
                     try {
-                        validateContentDatabase(target)
+                        validateContentDatabase(target, requireValidated)
                     } catch (backupFailure: Exception) {
                         if (!target.renameTo(backup)) {
                             backupFailure.addSuppressed(
@@ -339,7 +412,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             require(version >= installedVersion) {
                 "Установка более старой базы запрещена: установлена v$installedVersion, получена v$version"
             }
-            validateContentDatabase(source)
+            validateContentDatabase(source, requireValidated)
 
             source.copyTo(staged, overwrite = true)
             try {
@@ -361,7 +434,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 } finally {
                     stagedDb.close()
                 }
-                validateContentDatabase(staged)
+                validateContentDatabase(staged, requireValidated)
 
                 // Close this helper before swapping files so SQLite has checkpointed its own handles.
                 close()
@@ -383,7 +456,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                     newDatabaseInstalled = true
 
                     // Validate the database at its final path before deleting the previous good copy.
-                    validateContentDatabase(target)
+                    validateContentDatabase(target, requireValidated)
                     writeInstalledPackCache(version, label)
                     if (backup.exists()) backup.delete()
                     version
@@ -412,7 +485,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         metaPrefs.edit().putInt("pack_version", version).putString("pack_label", label).apply()
     }
 
-    private fun validateContentDatabase(file: java.io.File) {
+    private fun validateContentDatabase(file: java.io.File, requireValidated: Boolean = true) {
         val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
         try {
             val integrity = db.rawQuery("PRAGMA integrity_check", null).use { c ->
@@ -433,9 +506,18 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             db.rawQuery("PRAGMA foreign_key_check", null).use { c ->
                 require(!c.moveToFirst()) { "В базе нарушены связи между правовыми документами" }
             }
-            db.rawQuery("SELECT 1 FROM content_release WHERE status='validated' LIMIT 1", null).use { c ->
-                require(c.moveToFirst()) { "В базе нет проверенного выпуска правового контента" }
+            if (requireValidated) {
+                db.rawQuery("SELECT 1 FROM content_release WHERE status='validated' LIMIT 1", null).use { c ->
+                    require(c.moveToFirst()) { "В базе нет проверенного выпуска правового контента" }
+                }
             }
+            val documentCount = db.rawQuery("SELECT count(*) FROM documents", null).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else 0L
+            }
+            val articleCount = db.rawQuery("SELECT count(*) FROM articles", null).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else 0L
+            }
+            require(documentCount > 0L && articleCount > 0L) { "База не содержит правовых документов" }
             val requiredDocumentColumns = setOf("id", "title", "document_type", "number", "legal_status", "verification_status")
             val actualDocumentColumns = db.rawQuery("PRAGMA table_info(documents)", null).use { c ->
                 buildSet { while (c.moveToNext()) add(c.getString(1)) }
@@ -686,3 +768,11 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         return PackImportResult(version, label, docCount, artCount)
     }
 }
+
+/** Quotes every token so FTS4 operators (AND/OR/NOT/NEAR/*/-, quotes) are treated as plain text. */
+internal fun buildFtsQuery(query: String): String =
+    Regex("[\\p{L}\\p{N}]+").findAll(query)
+        .map { it.value }
+        .filter { it.isNotBlank() }
+        .take(8)
+        .joinToString(" ") { "\"$it\"" }

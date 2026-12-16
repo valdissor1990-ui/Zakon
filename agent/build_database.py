@@ -164,7 +164,9 @@ def build(records_path: Path, output_dir: Path) -> None:
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
     db.execute("PRAGMA defer_foreign_keys=ON")
-    db.execute("PRAGMA user_version=1")
+    # Matches LegalStore's SQLiteOpenHelper version so opening the full release
+    # does not trigger the legacy lightweight-schema migrations.
+    db.execute("PRAGMA user_version=11")
 
     source_ids = {}
     source_hashes = {}

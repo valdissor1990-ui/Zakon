@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ContentUpdateScheduler.schedule(applicationContext)
         setContent {
             val store = remember { LegalStore(applicationContext) }
             DisposableEffect(store) { onDispose { store.close() } }
@@ -89,9 +90,20 @@ private fun ZakonApp(store: LegalStore) {
     var cabinetBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val view = LocalView.current
     var showContentSetup by remember { mutableStateOf(false) }
+    var bootstrapDone by remember { mutableStateOf(false) }
     LaunchedEffect(store) {
-        val hasContent = withContext(Dispatchers.IO) { store.getDocuments().isNotEmpty() }
+        val hasContent = withContext(Dispatchers.IO) {
+            runCatching { store.ensureBundledContentInstalled() }.getOrDefault(false)
+            store.getDocuments().isNotEmpty()
+        }
+        bootstrapDone = true
         if (!hasContent) showContentSetup = true
+    }
+    if (!bootstrapDone) {
+        Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
     }
     SideEffect {
         @Suppress("ContextCastToActivity")
