@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adapters.http_util import (
@@ -16,6 +17,25 @@ from adapters.http_util import (
     sha256_hex,
     fetch_https,
 )
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes, final_url: str):
+        self._body = body
+        self._final_url = final_url
+        self.status = 200
+
+    def read(self, n: int = -1) -> bytes:
+        return self._body if n < 0 else self._body[:n]
+
+    def geturl(self) -> str:
+        return self._final_url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
 
 
 class HttpUtilTests(unittest.TestCase):
@@ -60,6 +80,22 @@ class HttpUtilTests(unittest.TestCase):
     def test_fetch_https_rejects_http_before_network(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             fetch_https("http://example.com/")
+
+    def test_fetch_https_rejects_redirect_to_http(self):
+        with mock.patch(
+            "adapters.http_util.urllib.request.urlopen",
+            return_value=_FakeResponse(b"ok", "http://example.gov.ru/"),
+        ):
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                fetch_https("https://example.gov.ru/")
+
+    def test_fetch_https_rejects_oversized_body(self):
+        with mock.patch(
+            "adapters.http_util.urllib.request.urlopen",
+            return_value=_FakeResponse(b"12345", "https://example.gov.ru/"),
+        ):
+            with self.assertRaisesRegex(ValueError, "exceeds"):
+                fetch_https("https://example.gov.ru/", max_bytes=4)
 
 
 if __name__ == "__main__":
