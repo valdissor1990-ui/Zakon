@@ -109,13 +109,20 @@ def step_capture(proxy_file: str | None) -> None:
     # (Constitution RTF) still go through capture_sources.
     api_ready = host_reachable("pravo-search.minjust.ru")
     if api_ready:
-        run([
+        result = run([
             sys.executable,
             "agent/capture_minjust_search.py",
             "--intake", str(INTAKE),
             "--evidence", str(EVIDENCE),
             "--extracted", str(EXTRACTED),
         ], check=False)
+        # Exit code 2 means the portal certificate no longer matches the pin.
+        # Silently keeping old evidence would stop updates without any signal.
+        if result.returncode == 2:
+            raise SystemExit(
+                "Minjust certificate pin mismatch: verify the new certificate "
+                "and update PINNED_CERT_SHA256 in agent/capture_minjust_search.py"
+            )
     else:
         print("SKIP API capture: pravo-search.minjust.ru unreachable; keeping evidence", flush=True)
     # The portal is the geo-block signal; a proxy can still reach other hosts.
@@ -342,11 +349,17 @@ def step_records(indexed_keys: list[str]) -> int:
 
 
 def step_pack() -> None:
-    run([
+    command = [
         sys.executable,
         "agent/build_pack_from_records.py",
         "--records", str(RECORDS),
-    ], check=True)
+    ]
+    # Without the previous pack the regression guard has nothing to compare
+    # with and never runs.
+    previous_pack = ROOT / "content" / "updates" / "pack.json"
+    if previous_pack.is_file():
+        command.extend(["--previous-pack", str(previous_pack)])
+    run(command, check=True)
 
 
 def step_database() -> None:

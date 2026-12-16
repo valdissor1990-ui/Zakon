@@ -39,6 +39,10 @@ EVIDENCE_MODE = "official_field_copy_no_rewrite"
 ARTICLE_RE = re.compile(r"(?m)^[ \t]*Статья[ \t]+[0-9]")
 
 
+class PinMismatch(RuntimeError):
+    """The portal presented a certificate that is not the pinned one."""
+
+
 def _post(payload: bytes, timeout: int) -> bytes:
     context = ssl.create_default_context()
     context.check_hostname = False
@@ -49,7 +53,7 @@ def _post(payload: bytes, timeout: int) -> bytes:
         der = connection.sock.getpeercert(binary_form=True)
         actual = hashlib.sha256(der).hexdigest()
         if actual != PINNED_CERT_SHA256:
-            raise RuntimeError(
+            raise PinMismatch(
                 f"Minjust certificate pin mismatch: {actual}. "
                 "Verify the new certificate and update PINNED_CERT_SHA256."
             )
@@ -97,6 +101,10 @@ def capture(source: dict, evidence_dir: Path, extracted_dir: Path, timeout: int)
         try:
             raw = _post(payload, timeout)
             break
+        except PinMismatch:
+            # Retrying cannot fix a changed certificate; fail fast instead of
+            # spending 12 seconds per document on an identical error.
+            raise
         except Exception as error:  # network errors must not discard existing evidence
             last_error = error
             print(f"RETRY {source['key']} {attempt + 1}/3: {type(error).__name__}: {error}", flush=True)
@@ -230,6 +238,10 @@ def main() -> int:
             results.append(result)
             state = "changed" if result["changed"] else "unchanged"
             print(f"OK {source['key']}: {result['document_edition']} ({state})", flush=True)
+        except PinMismatch as error:
+            # Every remaining source would fail identically; surface it loudly.
+            print(f"ABORT: {error}", flush=True)
+            return 2
         except Exception as error:
             failures.append({"source_key": source["key"], "error": f"{type(error).__name__}: {error}"})
             if source.get("capture_status") == "captured":

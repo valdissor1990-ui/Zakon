@@ -27,6 +27,45 @@ class CapturePreflightTests(unittest.TestCase):
         run = self.run_step(False, proxy_file="proxies.txt")
         self.assertEqual(1, run.call_count)
 
+    def test_pin_mismatch_fails_the_pipeline(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(auto_fill, "host_reachable", return_value=True), \
+                mock.patch.object(auto_fill, "EVIDENCE", Path(temporary)), \
+                mock.patch.object(auto_fill, "run") as run:
+            run.return_value.returncode = 2
+            with self.assertRaisesRegex(SystemExit, "pin mismatch"):
+                auto_fill.step_capture(None)
+
+    def test_capture_failure_keeps_previous_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(auto_fill, "host_reachable", return_value=True), \
+                mock.patch.object(auto_fill, "EVIDENCE", Path(temporary)), \
+                mock.patch.object(auto_fill, "run") as run:
+            run.return_value.returncode = 1
+            auto_fill.step_capture(None)
+
+
+class StepPackTests(unittest.TestCase):
+    def test_pack_guard_sees_the_previous_pack(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack = root / "content" / "updates" / "pack.json"
+            pack.parent.mkdir(parents=True)
+            pack.write_text("{}", encoding="utf-8")
+            with mock.patch.object(auto_fill, "ROOT", root), \
+                    mock.patch.object(auto_fill, "run") as run:
+                auto_fill.step_pack()
+        command = run.call_args.args[0]
+        self.assertIn("--previous-pack", command)
+        self.assertEqual(str(pack), command[command.index("--previous-pack") + 1])
+
+    def test_pack_guard_is_skipped_without_a_previous_pack(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(auto_fill, "ROOT", Path(temporary)), \
+                mock.patch.object(auto_fill, "run") as run:
+            auto_fill.step_pack()
+        self.assertNotIn("--previous-pack", run.call_args.args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
