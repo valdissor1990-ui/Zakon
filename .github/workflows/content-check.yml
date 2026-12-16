@@ -6,7 +6,7 @@ on:
     paths: ["content/**", "agent/**", ".github/workflows/content-check.yml"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: content-check-${{ github.ref }}
   cancel-in-progress: true
