@@ -8,6 +8,11 @@ on:
         required: true
         default: "0.1.0"
         type: string
+      dry_run:
+        description: "Build and verify the signed artifacts without publishing a release"
+        required: false
+        default: false
+        type: boolean
   push:
     tags: ["v*"]
 
@@ -99,7 +104,17 @@ jobs:
           rm -f app/release.keystore
           cp app/build/outputs/apk/release/app-release.apk "Zakon-${{ steps.ver.outputs.version }}.apk"
           cp app/build/outputs/bundle/release/app-release.aab "Zakon-${{ steps.ver.outputs.version }}.aab"
+      - name: Upload dry-run artifacts
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run-${{ steps.ver.outputs.version }}
+          path: |
+            Zakon-${{ steps.ver.outputs.version }}.apk
+            Zakon-${{ steps.ver.outputs.version }}.aab
+          retention-days: 7
       - name: Publish GitHub Release
+        if: ${{ !inputs.dry_run }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
@@ -107,7 +122,7 @@ jobs:
           body: |
             Подписанный релиз приложения «ЗаконЪ» версии ${{ steps.ver.outputs.version }}.
 
-            Встроенная правовая база: 26 документов, 9355 статей (single-source, Минюст России).
+            Встроенная правовая база: актуальный выпуск single-source (Минюст России).
             Фоновое обновление контента проверяет подписанный манифест раз в 24 часа.
           files: |
             Zakon-${{ steps.ver.outputs.version }}.apk
