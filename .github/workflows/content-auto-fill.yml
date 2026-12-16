@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: false
+      allow_pack_shrink:
+        description: "Allow publishing fewer documents/articles than the current pack"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -51,6 +56,8 @@ jobs:
           fi
 
       - name: Run auto-fill pipeline
+        env:
+          ZAKON_ALLOW_PACK_SHRINK: ${{ inputs.allow_pack_shrink && '1' || '' }}
         run: |
           set -euo pipefail
           ARGS=()
@@ -100,6 +107,8 @@ jobs:
 
       - name: Publish app content pack to main
         if: env.AUTO_FILL_RC == '0'
+        env:
+          ZAKON_ALLOW_PACK_SHRINK: ${{ inputs.allow_pack_shrink && '1' || '' }}
         run: |
           set -euo pipefail
           if [ ! -f content/updates/pack.json ]; then
