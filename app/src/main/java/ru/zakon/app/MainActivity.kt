@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         ContentUpdateScheduler.schedule(applicationContext)
         setContent {
-            val store = remember { LegalStore(applicationContext) }
+            val store = remember { LegalStore.getInstance(applicationContext) }
             DisposableEffect(store) { onDispose { store.close() } }
             MaterialTheme(colorScheme = LegalColors) { ZakonApp(store) }
         }
@@ -93,7 +93,8 @@ private fun ZakonApp(store: LegalStore) {
     var bootstrapDone by remember { mutableStateOf(false) }
     LaunchedEffect(store) {
         val hasContent = withContext(Dispatchers.IO) {
-            runCatching { store.ensureBundledContentInstalled() }.getOrDefault(false)
+            runCatching { store.ensureBundledContentInstalled() }
+                .onFailure { android.util.Log.w("Zakon", "Bundled content install failed", it) }
             store.getDocuments().isNotEmpty()
         }
         bootstrapDone = true

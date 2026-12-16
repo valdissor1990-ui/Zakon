@@ -25,11 +25,15 @@ internal object ContentUpdateScheduler {
     private const val STARTUP_WORK = "zakon-content-startup"
 
     fun schedule(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("scheduled", false)) return
+        prefs.edit().putBoolean("scheduled", true).apply()
         val workManager = WorkManager.getInstance(context)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val periodic = PeriodicWorkRequestBuilder<ContentUpdateWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(24, TimeUnit.HOURS)
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
             .build()
@@ -63,18 +67,21 @@ internal object ContentUpdateScheduler {
 
 class ContentUpdateWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val store = LegalStore(applicationContext)
+        val store = LegalStore.getInstance(applicationContext)
         return try {
             val message = performContentUpdate(applicationContext, store, force = false)
             ContentUpdateScheduler.record(applicationContext, true, message)
             Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: java.io.FileNotFoundException) {
+            ContentUpdateScheduler.record(applicationContext, false, failure.localizedMessage ?: "Файл не найден")
+            Result.failure()
         } catch (failure: Exception) {
             val message = failure.localizedMessage ?: "Ошибка обновления правовой базы"
             ContentUpdateScheduler.record(applicationContext, false, message)
             // Only transient network failures are worth retrying; bad signatures fail fast.
             if (failure is java.io.IOException && runAttemptCount < 3) Result.retry() else Result.failure()
-        } finally {
-            store.close()
         }
     }
 }

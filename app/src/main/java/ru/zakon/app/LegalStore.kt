@@ -48,6 +48,16 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         // Serialize installs even if more than one screen requests an update at the same time.
         private val databaseInstallLock = Any()
         private const val BUNDLED_DB_MAX_EXPANDED_BYTES = 512L * 1024 * 1024
+
+        @Volatile
+        private var instance: LegalStore? = null
+
+        // One helper per process: a background update swaps the file under this
+        // same helper, and SQLiteOpenHelper reopens the new file on next access.
+        fun getInstance(context: Context): LegalStore =
+            instance ?: synchronized(this) {
+                instance ?: LegalStore(context.applicationContext).also { instance = it }
+            }
     }
 
 
@@ -193,8 +203,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         ?: (metaPrefs.getString("pack_label", "не загружена") ?: "не загружена")
 
     private fun readContentMetadata(key: String): String? = try {
-        readableDatabase.rawQuery("SELECT value FROM content_metadata WHERE key=?", arrayOf(key)).use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
+        synchronized(databaseInstallLock) {
+            readableDatabase.rawQuery("SELECT value FROM content_metadata WHERE key=?", arrayOf(key)).use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
         }
     } catch (_: SQLiteException) { null }
 
@@ -204,27 +216,33 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 
     private fun setInstalledPack(version: Int, label: String) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            writeContentMetadata(db, version, label)
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+        synchronized(databaseInstallLock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                writeContentMetadata(db, version, label)
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+        }
         metaPrefs.edit().putInt("pack_version", version).putString("pack_label", label).apply()
     }
 
-    fun getDocuments(): List<LegalDocument> = readableDatabase.rawQuery(
-        "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents ORDER BY title", null
-    ).use { c ->
-        buildList {
-            while (c.moveToNext()) add(readDocument(c))
+    fun getDocuments(): List<LegalDocument> = synchronized(databaseInstallLock) {
+        readableDatabase.rawQuery(
+            "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents ORDER BY title", null
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(readDocument(c))
+            }
         }
     }
 
-    fun getDocument(id: String): LegalDocument? = readableDatabase.rawQuery(
-        "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents WHERE id=?", arrayOf(id)
-    ).use { c ->
-        if (!c.moveToFirst()) null else readDocument(c)
+    fun getDocument(id: String): LegalDocument? = synchronized(databaseInstallLock) {
+        readableDatabase.rawQuery(
+            "SELECT id,title,document_type,number,legal_status,verification_status,source_revision,verified_at,effective_from FROM documents WHERE id=?", arrayOf(id)
+        ).use { c ->
+            if (!c.moveToFirst()) null else readDocument(c)
+        }
     }
 
     private fun readDocument(c: android.database.Cursor) = LegalDocument(
@@ -236,29 +254,33 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
 
     // The table of contents needs only number/title: selecting bodies would load
     // several MB (and parse every row) just to list articles.
-    fun getArticles(documentId: String): List<LegalArticle> = readableDatabase.rawQuery(
-        "SELECT id,document_id,number,title,'' FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
-    ).use { c ->
-        buildList {
-            while (c.moveToNext()) add(
-                LegalArticle(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))
-            )
+    fun getArticles(documentId: String): List<LegalArticle> = synchronized(databaseInstallLock) {
+        readableDatabase.rawQuery(
+            "SELECT id,document_id,number,title,'' FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(documentId)
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(
+                    LegalArticle(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))
+                )
+            }
         }
     }
 
-    fun getArticle(id: String): LegalArticle? = readableDatabase.rawQuery(
-        "SELECT id,document_id,number,title,body FROM articles WHERE id=?", arrayOf(id)
-    ).use { c ->
-        if (!c.moveToFirst()) null
-        else LegalArticle(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))
+    fun getArticle(id: String): LegalArticle? = synchronized(databaseInstallLock) {
+        readableDatabase.rawQuery(
+            "SELECT id,document_id,number,title,body FROM articles WHERE id=?", arrayOf(id)
+        ).use { c ->
+            if (!c.moveToFirst()) null
+            else LegalArticle(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))
+        }
     }
 
-    fun search(query: String): List<SearchHit> {
+    fun search(query: String): List<SearchHit> = synchronized(databaseInstallLock) {
         val db = readableDatabase
         val ftsQuery = buildFtsQuery(query)
-        if (ftsQuery.isEmpty()) return emptyList()
+        if (ftsQuery.isEmpty()) return@synchronized emptyList()
         try {
-            return db.rawQuery(
+            db.rawQuery(
                 """SELECT a.id,d.title,a.number,a.title,substr(a.body,1,240)
                 FROM articles_fts f JOIN articles a ON a.id=f.article_id JOIN documents d ON d.id=a.document_id
                 WHERE articles_fts MATCH ? ORDER BY d.title,a.ordinal LIMIT 100""".trimIndent(),
@@ -273,7 +295,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         } catch (_: SQLiteException) {
             val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             val pattern = "%$escaped%"
-            return db.rawQuery(
+            db.rawQuery(
                 """SELECT a.id,d.title,a.number,a.title,substr(a.body,1,240)
                 FROM articles a JOIN documents d ON d.id=a.document_id
                 WHERE a.number LIKE ? ESCAPE '\' OR COALESCE(a.title,'') LIKE ? ESCAPE '\' OR a.body LIKE ? ESCAPE '\' OR d.title LIKE ? ESCAPE '\'
@@ -518,7 +540,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 if (c.moveToFirst()) c.getLong(0) else 0L
             }
             require(documentCount > 0L && articleCount > 0L) { "База не содержит правовых документов" }
-            val requiredDocumentColumns = setOf("id", "title", "document_type", "number", "legal_status", "verification_status")
+            val requiredDocumentColumns = setOf(
+                "id", "title", "document_type", "number", "legal_status", "verification_status",
+                "source_revision", "verified_at", "effective_from"
+            )
             val actualDocumentColumns = db.rawQuery("PRAGMA table_info(documents)", null).use { c ->
                 buildSet { while (c.moveToNext()) add(c.getString(1)) }
             }
@@ -541,7 +566,10 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
      * Applies a signed/hashed version-bound row delta in one transaction.
      * The caller verifies the downloaded patch checksum/signature before invoking this method.
      */
-    fun applyDatabaseDelta(json: String, label: String, expectedVersion: Int): Int {
+    fun applyDatabaseDelta(json: String, label: String, expectedVersion: Int): Int =
+        synchronized(databaseInstallLock) { applyDatabaseDeltaLocked(json, label, expectedVersion) }
+
+    private fun applyDatabaseDeltaLocked(json: String, label: String, expectedVersion: Int): Int {
         val root = org.json.JSONObject(json)
         require(root.optInt("schema_version", 0) == 1) { "Неподдерживаемый формат обновления базы" }
         val fromVersion = root.getInt("from_version_code")
@@ -655,9 +683,9 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         requireNewer: Boolean = false,
         installedLabelOverride: String? = null,
         forcedVerification: String? = null
-    ): PackImportResult {
+    ): PackImportResult = synchronized(databaseInstallLock) {
         val db = writableDatabase
-        return importPackJsonInto(db, json, requireNewer, installedLabelOverride, forcedVerification)
+        importPackJsonInto(db, json, requireNewer, installedLabelOverride, forcedVerification)
     }
 
     private fun importPackJsonInto(

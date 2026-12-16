@@ -39,7 +39,7 @@ jobs:
             echo "::error::content/records/records.json is missing. No legal content will be fabricated."
             exit 1
           }
-          python agent/build_database.py --records content/records/records.json --output dist/content
+          python agent/build_database.py --records content/records/records.json --output dist/content --check-published-version
           python - <<'PY'
           import json
           import os

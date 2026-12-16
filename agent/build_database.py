@@ -120,7 +120,7 @@ def validate_source_evidence(source: dict, registry_source: dict) -> str:
     return digest
 
 
-def build(records_path: Path, output_dir: Path) -> None:
+def build(records_path: Path, output_dir: Path, check_published_version: bool = False) -> None:
     raw = records_path.read_bytes()
     data = json.loads(raw)
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
@@ -147,10 +147,11 @@ def build(records_path: Path, output_dir: Path) -> None:
     version_code = release.get("version_code")
     if isinstance(version_code, bool) or not isinstance(version_code, int) or version_code < 7:
         raise ValueError("release.version_code must be an integer >= 7 for the first SQLite release, then increase monotonically (legacy JSON versions reached 6)")
-    # The app pack manifest and the SQLite release manifest used to share one path.
-    # Only the release manifest carries version_code; the app manifest must not block builds.
+    # Monotonic publishing is enforced only when a content release is being
+    # published. App-asset builds and unchanged draft rebuilds reuse the
+    # currently published version_code and must not fail here.
     release_manifest = ROOT / "content" / "updates" / "release-manifest.json"
-    if release_manifest.is_file():
+    if check_published_version and release_manifest.is_file():
         current = json.loads(release_manifest.read_text(encoding="utf-8"))
         previous_code = current.get("version_code")
         if isinstance(previous_code, int) and version_code <= previous_code:
@@ -399,8 +400,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--records", type=Path, default=DEFAULT_RECORDS)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "content")
+    parser.add_argument(
+        "--check-published-version",
+        action="store_true",
+        help="fail if release.version_code is not greater than the published release-manifest.json",
+    )
     args = parser.parse_args()
-    build(args.records, args.output)
+    build(args.records, args.output, check_published_version=args.check_published_version)
     return 0
 
 if __name__ == "__main__":

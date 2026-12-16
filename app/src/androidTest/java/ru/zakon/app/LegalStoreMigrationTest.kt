@@ -60,7 +60,7 @@ class LegalStoreMigrationTest {
             assertEquals(8, SQLiteDatabase.openDatabase(
                 legacyFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY
             ).use { it.version })
-            assertEquals(10, SQLiteDatabase.openDatabase(
+            assertEquals(11, SQLiteDatabase.openDatabase(
                 contentFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY
             ).use { it.version })
 
@@ -103,7 +103,8 @@ class LegalStoreMigrationTest {
             db.execSQL("""CREATE TABLE sources (id INTEGER PRIMARY KEY, name TEXT)""")
             db.execSQL("""CREATE TABLE documents (
                 id TEXT PRIMARY KEY, title TEXT NOT NULL, document_type TEXT NOT NULL,
-                number TEXT, legal_status TEXT NOT NULL, verification_status TEXT NOT NULL
+                number TEXT, legal_status TEXT NOT NULL, verification_status TEXT NOT NULL,
+                source_revision TEXT, verified_at TEXT, effective_from TEXT
             )""")
             db.execSQL("""CREATE TABLE articles (
                 id TEXT PRIMARY KEY, document_id TEXT NOT NULL, ordinal INTEGER NOT NULL,

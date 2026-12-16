@@ -99,6 +99,12 @@ private fun verifyManifestSignature(manifestBytes: ByteArray, signatureBytes: By
     require(verifier.verify(signatureBytes)) { "Цифровая подпись правовой базы недействительна" }
 }
 
+private fun httpError(code: Int): Nothing = when {
+    code == 404 -> throw java.io.FileNotFoundException("HTTP $code")
+    code == 408 || code == 425 || code == 429 || code in 500..599 -> throw java.io.IOException("HTTP $code")
+    else -> error("HTTP $code")
+}
+
 private fun sha256Hex(bytes: ByteArray): String {
     val dig = MessageDigest.getInstance("SHA-256").digest(bytes)
     return dig.joinToString("") { "%02x".format(it) }
@@ -143,7 +149,7 @@ private fun httpDownloadToFile(
                     }
                     current = next
                 } else {
-                    if (code !in 200..299) error("HTTP $code")
+                    if (code !in 200..299) httpError(code)
                     val contentLength = conn.contentLengthLong
                     require(contentLength < 0L || contentLength <= maxBytes) {
                         "Загружаемый файл превышает допустимый размер"
@@ -216,7 +222,7 @@ private fun httpGetBytes(url: String, maxBytes: Int): ByteArray {
                 }
                 current = next
             } else {
-                if (code !in 200..299) error("HTTP $code")
+                if (code !in 200..299) httpError(code)
                 val contentLength = conn.contentLengthLong
                 require(contentLength < 0L || contentLength <= maxBytes.toLong()) {
                     "Загружаемый файл превышает допустимый размер"
@@ -268,7 +274,12 @@ internal suspend fun performContentUpdate(
     force: Boolean,
     onRemoteInfo: (String) -> Unit = {}
 ): String = withContext(Dispatchers.IO) {
-    val manifestBytes = httpGetBytes(DEFAULT_CONTENT_MANIFEST_URL, 1024 * 1024)
+    val manifestBytes = try {
+        httpGetBytes(DEFAULT_CONTENT_MANIFEST_URL, 1024 * 1024)
+    } catch (_: java.io.FileNotFoundException) {
+        // No published content release yet: the bundled database stays in use.
+        return@withContext "Опубликованных обновлений правовой базы пока нет."
+    }
     val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
     val validation = manifest.optJSONObject("validation")
         ?: error("Серверный манифест не содержит подтверждения проверки правовой базы")
@@ -333,6 +344,8 @@ internal suspend fun performContentUpdate(
                 }
                 store.applyDatabaseDelta(String(patchBytes, Charsets.UTF_8), label, version)
                 return@withContext "Правовая база обновлена небольшим пакетом: v$version."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // A failed delta is rolled back; retry with the verified full DB below.
                 onRemoteInfo("Дельта не подошла; загружается полная база.")
@@ -378,7 +391,7 @@ private fun ContentUpdateSection(store: LegalStore) {
     var remoteInfo by remember { mutableStateOf<String?>(null) }
     val localVer = store.installedPackVersion()
     val localLabel = store.installedPackLabel()
-    val lastBackground = remember { ContentUpdateScheduler.lastStatus(context) }
+    var lastBackground by remember { mutableStateOf(ContentUpdateScheduler.lastStatus(context)) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -403,6 +416,8 @@ private fun ContentUpdateSection(store: LegalStore) {
                 }
                 status = "Импортирован непроверенный пакет: v${result.version}. " +
                     "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 status = "Ошибка: ${e.message}"
             } finally {
@@ -418,10 +433,13 @@ private fun ContentUpdateSection(store: LegalStore) {
         scope.launch {
             try {
                 status = performContentUpdate(context, store, force) { remoteInfo = it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 status = "Ошибка: ${e.message}"
             } finally {
                 busy = false
+                lastBackground = ContentUpdateScheduler.lastStatus(context)
             }
         }
     }
