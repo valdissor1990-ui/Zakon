@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """Capture consolidated legal texts from the official Minjust NPA search API.
 
-The portal certificate is expired, so HTTPS verification is disabled for this
-allowlisted state host only.  The saved evidence is the exact
-``document_text_tag`` field, not a rewritten text; the raw API response hash is
-recorded separately.  Extraction only converts HTML markup to plain text.
+The portal certificate expired on 2026-03-28 and the server does not send the
+intermediate, so normal CA validation cannot pass. Instead of accepting any
+certificate, the connection is pinned to the portal's leaf SHA-256: a MITM
+cannot complete a TLS handshake without the matching private key. When the
+portal renews its certificate the capture fails with a pin mismatch; verify
+the new certificate and update ``PINNED_CERT_SHA256`` explicitly.
+
+The saved evidence is the exact ``document_text_tag`` field, not a rewritten
+text; the raw API response hash is recorded separately. Extraction only
+converts HTML markup to plain text.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import socket
 import ssl
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +31,10 @@ ROOT = Path(__file__).resolve().parents[1]
 INTAKE = ROOT / "content" / "intake" / "source-requests.json"
 EVIDENCE = ROOT / "content" / "evidence"
 EXTRACTED = ROOT / "content" / "extracted"
-API_URL = "https://pravo-search.minjust.ru/bigs/showDocument.action"
+API_HOST = "pravo-search.minjust.ru"
+API_PATH = "/bigs/showDocument.action"
+API_URL = f"https://{API_HOST}{API_PATH}"
+PINNED_CERT_SHA256 = "3f773e02457d5f26fc704488f4735e3bc39e5c53e500f76ff20dccea9955fe76"
 EVIDENCE_MODE = "official_field_copy_no_rewrite"
 ARTICLE_RE = re.compile(r"(?m)^[ \t]*Статья[ \t]+[0-9]")
 
@@ -34,16 +43,32 @@ def _post(payload: bytes, timeout: int) -> bytes:
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    request = urllib.request.Request(
-        API_URL,
-        data=payload,
-        headers={
-            "Content-Type": "application/json; charset=utf-8",
-            "Accept": "application/json",
-        },
-    )
-    with urllib.request.urlopen(request, context=context, timeout=timeout) as response:
-        return response.read()
+    connection = http.client.HTTPSConnection(API_HOST, 443, timeout=timeout, context=context)
+    try:
+        connection.connect()
+        der = connection.sock.getpeercert(binary_form=True)
+        actual = hashlib.sha256(der).hexdigest()
+        if actual != PINNED_CERT_SHA256:
+            raise RuntimeError(
+                f"Minjust certificate pin mismatch: {actual}. "
+                "Verify the new certificate and update PINNED_CERT_SHA256."
+            )
+        connection.request(
+            "POST",
+            API_PATH,
+            body=payload,
+            headers={
+                "Content-Type": "application/json; charset=utf-8",
+                "Accept": "application/json",
+            },
+        )
+        response = connection.getresponse()
+        body = response.read()
+        if response.status >= 400:
+            raise RuntimeError(f"Minjust API HTTP {response.status}")
+        return body
+    finally:
+        connection.close()
 
 
 def _now() -> str:

@@ -7,6 +7,37 @@ from unittest import mock
 import capture_minjust_search
 
 
+class _FakeSocket:
+    def getpeercert(self, binary_form=False):
+        return b"not-the-pinned-cert"
+
+
+class _FakeConnection:
+    def __init__(self, *args, **kwargs):
+        self.sock = _FakeSocket()
+
+    def connect(self):
+        pass
+
+    def request(self, *args, **kwargs):
+        pass
+
+    def getresponse(self):
+        raise AssertionError("request must not be sent after a pin mismatch")
+
+    def close(self):
+        pass
+
+
+class PinTests(unittest.TestCase):
+    def test_rejects_unpinned_certificate(self):
+        with mock.patch.object(
+            capture_minjust_search.http.client, "HTTPSConnection", _FakeConnection
+        ):
+            with self.assertRaisesRegex(RuntimeError, "pin mismatch"):
+                capture_minjust_search._post(b"{}", 1)
+
+
 class PreflightTests(unittest.TestCase):
     def test_skips_when_portal_unreachable(self):
         with tempfile.TemporaryDirectory() as temporary:

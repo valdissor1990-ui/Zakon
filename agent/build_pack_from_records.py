@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -145,6 +146,25 @@ def build(records_path: Path, previous_pack: Path | None) -> tuple[dict, list[di
     unchanged = False
     if previous_pack and previous_pack.is_file():
         previous = json.loads(previous_pack.read_text(encoding="utf-8"))
+        previous_documents = len(previous.get("documents") or [])
+        previous_articles = len(previous.get("articles") or [])
+        # Publishing a shrunken pack silently removes norms from every client.
+        # A real removal (a document left the current-editions shard) needs an
+        # explicit ZAKON_ALLOW_PACK_SHRINK=1, otherwise the daily run would stay
+        # blocked and the app would never get updates again.
+        shrink_allowed = os.environ.get("ZAKON_ALLOW_PACK_SHRINK") == "1"
+        if previous_documents and len(documents) < previous_documents and not shrink_allowed:
+            raise SystemExit(
+                "Refusing to publish: document count dropped "
+                f"from {previous_documents} to {len(documents)} "
+                "(set ZAKON_ALLOW_PACK_SHRINK=1 if this is intended)"
+            )
+        if previous_articles and len(articles) < int(previous_articles * 0.98) and not shrink_allowed:
+            raise SystemExit(
+                "Refusing to publish: article count dropped "
+                f"from {previous_articles} to {len(articles)} "
+                "(set ZAKON_ALLOW_PACK_SHRINK=1 if this is intended)"
+            )
         unchanged = (
             _content(previous) == _content({"documents": documents, "articles": articles})
         )

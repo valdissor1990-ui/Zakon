@@ -332,7 +332,11 @@ def step_records(indexed_keys: list[str]) -> int:
         "documents": documents,
     }
     RECORDS.parent.mkdir(parents=True, exist_ok=True)
-    RECORDS.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Write atomically: a killed process must not leave a truncated records.json
+    # that the next run would treat as "no documents" and publish a tiny pack.
+    temporary = RECORDS.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(RECORDS)
     print(f"records.json: {len(documents)} document(s), {len(sources_out)} source(s)")
     return len(documents)
 

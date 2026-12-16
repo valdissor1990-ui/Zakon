@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Regression tests for records.json -> app pack conversion."""
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pack_from_records
@@ -62,6 +64,47 @@ class BuildPackTests(unittest.TestCase):
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "empty body"):
                 build_pack_from_records.build(path, None)
+
+    def test_refuses_to_publish_fewer_documents(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = self._write(root)
+            previous = root / "previous.json"
+            previous.write_text(json.dumps({
+                "version": 8,
+                "documents": [{"id": "const"}, {"id": "uk"}],
+                "articles": [{"id": "a"}, {"id": "b"}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "document count"):
+                build_pack_from_records.build(path, previous)
+
+    def test_refuses_to_publish_too_few_articles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = self._write(root)
+            _, (documents, articles), _ = build_pack_from_records.build(path, None)
+            previous = root / "previous.json"
+            previous.write_text(json.dumps({
+                "version": 8,
+                "documents": documents,
+                "articles": [{"id": f"old-{i}"} for i in range(200)],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "article count"):
+                build_pack_from_records.build(path, previous)
+
+    def test_shrink_override_allows_intended_removal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = self._write(root)
+            previous = root / "previous.json"
+            previous.write_text(json.dumps({
+                "version": 8,
+                "documents": [{"id": "const"}, {"id": "uk"}],
+                "articles": [],
+            }), encoding="utf-8")
+            with mock.patch.dict(os.environ, {"ZAKON_ALLOW_PACK_SHRINK": "1"}):
+                _, (documents, _), _ = build_pack_from_records.build(path, previous)
+        self.assertEqual(["const"], [d["id"] for d in documents])
 
 
 if __name__ == "__main__":
