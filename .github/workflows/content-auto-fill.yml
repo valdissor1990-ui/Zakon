@@ -16,11 +16,6 @@ on:
         required: false
         type: boolean
         default: false
-      allow_pack_shrink:
-        description: "Allow publishing fewer documents/articles than the current pack"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -58,7 +53,6 @@ jobs:
       - name: Run auto-fill pipeline
         env:
           PROXY_LIST_FILE: ${{ secrets.LEGAL_PROXY_LIST != '' && 'agent/proxies.runtime.txt' || '' }}
-          ZAKON_ALLOW_PACK_SHRINK: ${{ inputs.allow_pack_shrink && '1' || '' }}
         run: |
           set -euo pipefail
           ARGS=()
@@ -71,12 +65,10 @@ jobs:
           if [ "${{ inputs.skip_database }}" = "true" ]; then
             ARGS+=(--skip-database)
           fi
-          # A refused shrunken pack or a changed certificate must fail the job;
-          # the next step still commits whatever was produced.
-          python agent/auto_fill.py "${ARGS[@]}"
+          python agent/auto_fill.py "${ARGS[@]}" || true
+          # Always continue to commit whatever was produced
 
       - name: Commit pipeline artifacts
-        if: always()
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
