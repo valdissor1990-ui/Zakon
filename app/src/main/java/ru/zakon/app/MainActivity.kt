@@ -255,7 +255,7 @@ private fun ZakonApp(store: LegalStore) {
                     route.startsWith("articles/") -> CodeArticlesScreen(store, route.removePrefix("articles/"), padding, scrollIndexMap, route) { navigate("article/$it") }
                     route == "constitution" -> CodeArticlesScreen(store, "const", padding, scrollIndexMap, "constitution") { navigate("article/$it") }
                     route == "search" -> SearchScreen(store, query, { query = it }, padding) { navigate("article/$it") }
-                    route == "favorites" -> PlaceholderLight("Избранное — сохранённые статьи появятся здесь", padding)
+                    route == "favorites" -> FavoritesScreen(store, padding) { navigate("article/$it") }
                     route == "settings" -> ContentUpdateScreen(store, padding)
                     route == "about" -> AboutScreen(padding)
                     route == "cabinet" -> CabinetScreen(padding) { handler -> cabinetBackHandler = handler }
