@@ -31,85 +31,209 @@ private val Muted = Color(0xFF5C5C5C)
 private val Accent = Color(0xFF8A6A1A)
 
 internal const val DEFAULT_CONTENT_MANIFEST_URL =
-    "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/main/content/updates/manifest.json"
+    "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/main/content/updates/release-manifest.json"
 
-private fun sha256Hex(bytes: ByteArray): String {
-    val dig = MessageDigest.getInstance("SHA-256").digest(bytes)
-    return dig.joinToString("") { "%02x".format(it) }
-}
-
-// shortcut: a plain JSON pack must stay under 64 MiB; publish pack.json.gz (already
-// supported client-side) once the full code base outgrows it.
-private const val MAX_PACK_BYTES = 64 * 1024 * 1024
 private const val MAX_LOCAL_IMPORT_BYTES = 64 * 1024 * 1024
-private const val MAX_CONTENT_REDIRECTS = 4
+private const val MAX_PACK_BYTES = 64 * 1024 * 1024
+private const val MAX_DB_DOWNLOAD_BYTES = 256L * 1024 * 1024
+private const val MAX_DB_EXPANDED_BYTES = 512L * 1024 * 1024
+private const val MAX_CONTENT_REDIRECTS = 5
 
-internal fun isAllowedContentUrl(value: String): Boolean = try {
+private const val REPOSITORY_PATH_PREFIX = "/valdissor1990-ui/Zakon/"
+private const val RELEASE_DOWNLOAD_PREFIX = "/valdissor1990-ui/Zakon/releases/download/"
+
+/**
+ * Only the Zakon repository on GitHub may serve signed content. Redirects from
+ * github.com release assets land on GitHub's asset hosts.
+ */
+internal fun isAllowedContentUrl(value: String, allowReleaseAssetRedirect: Boolean = false): Boolean = try {
     val parsed = URL(value)
-    parsed.protocol.equals("https", ignoreCase = true) &&
-        parsed.host.equals("raw.githubusercontent.com", ignoreCase = true) &&
-        (parsed.port == -1 || parsed.port == 443) &&
-        parsed.userInfo == null &&
-        parsed.path.startsWith("/valdissor1990-ui/Zakon/")
+    val https = parsed.protocol.equals("https", ignoreCase = true)
+    val cleanAuthority = parsed.userInfo == null && (parsed.port == -1 || parsed.port == 443)
+    val host = parsed.host.lowercase()
+    val path = parsed.path
+    https && cleanAuthority && (
+        (host == "raw.githubusercontent.com" && path.startsWith(REPOSITORY_PATH_PREFIX)) ||
+            (host == "github.com" && path.startsWith(RELEASE_DOWNLOAD_PREFIX)) ||
+            (allowReleaseAssetRedirect &&
+                (host == "objects.githubusercontent.com" || host == "release-assets.githubusercontent.com") &&
+                path.startsWith("/"))
+        )
 } catch (_: Exception) {
     false
 }
 
 internal fun readLimitedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
-    val output = java.io.ByteArrayOutputStream()
+    val output = java.io.ByteArrayOutputStream(minOf(maxBytes, 8192))
     val buffer = ByteArray(8192)
     var total = 0
     while (true) {
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= maxBytes) { "Файл превышает допустимый размер ${maxBytes / (1024 * 1024)} МБ" }
+        require(total <= maxBytes) { "Загружаемый файл превышает допустимый размер" }
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
 }
 
-private fun httpGetBytes(
+internal fun maybeGunzip(input: java.io.InputStream): java.io.InputStream {
+    val buffered = if (input is java.io.BufferedInputStream) input else java.io.BufferedInputStream(input)
+    buffered.mark(2)
+    val first = buffered.read()
+    val second = buffered.read()
+    buffered.reset()
+    return if (first == 0x1f && second == 0x8b) java.util.zip.GZIPInputStream(buffered) else buffered
+}
+
+private const val CONTENT_SIGNING_PUBLIC_KEY_BASE64 =
+    "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA46eCtw65cHSdC6zgSWw5xLDp8nyRukwtMdWHbp4T9c6kr0Xxp2mj10p60aBPO/Z5ss3pn6zW4r0FfXMtTEyk6IfPwb51Zw5DufuAUNJOWBC08hUFgY4yl5DQFNu29SW3gxERHcWoiEKEEVqVBj4oYpFBOABMfcXOgSct1nJVGv6sOvhRYFdIIS44Dfq5dzjoUw8F3FviIKRFRlD9jQb9y8fR0lESVc9h/N4WRJJ3Etc4WuJZY3scw0qKCsniY+VLtnwhRhbyh0HjBlc0IHbEuhKvYz5wrt52ITJz3obkiYQUv/3+tGJiOwxCNiAt/dN86Ha7djP/k7rQjblHJr0U/7QpY3rwuk30sFf5NiJIKaUo3c4DVcp5ZJNPS/ZimPPgZgx30o4Etg8PoaPYF5z5Rf5pHJyawoTKUdhtb7JvwfvEUiAebvUdu97OQq2A26vl898tW5dMkhUeaBmwf+PwGJR7mDQOAKlA7WK4sWx7xMvRacm89/yaevTQb/G7x0u/AgMBAAE="
+
+private fun verifyManifestSignature(manifestBytes: ByteArray, signatureBytes: ByteArray) {
+    val encodedKey = android.util.Base64.decode(CONTENT_SIGNING_PUBLIC_KEY_BASE64, android.util.Base64.DEFAULT)
+    val publicKey = java.security.KeyFactory.getInstance("RSA")
+        .generatePublic(java.security.spec.X509EncodedKeySpec(encodedKey))
+    val verifier = java.security.Signature.getInstance("SHA256withRSA")
+    verifier.initVerify(publicKey)
+    verifier.update(manifestBytes)
+    require(verifier.verify(signatureBytes)) { "Цифровая подпись правовой базы недействительна" }
+}
+
+private fun httpError(code: Int): Nothing = when {
+    code == 404 -> throw java.io.FileNotFoundException("HTTP $code")
+    code == 408 || code == 425 || code == 429 || code in 500..599 -> throw java.io.IOException("HTTP $code")
+    else -> error("HTTP $code")
+}
+
+private fun sha256Hex(bytes: ByteArray): String {
+    val dig = MessageDigest.getInstance("SHA-256").digest(bytes)
+    return dig.joinToString("") { "%02x".format(it) }
+}
+
+private fun gunzipBounded(bytes: ByteArray, maxBytes: Int): ByteArray =
+    maybeGunzip(bytes.inputStream()).use { readLimitedBytes(it, maxBytes) }
+
+private fun httpDownloadToFile(
     url: String,
-    maxBytes: Int = MAX_PACK_BYTES,
-    redirectsRemaining: Int = MAX_CONTENT_REDIRECTS
-): ByteArray {
-    require(isAllowedContentUrl(url)) { "Разрешены только HTTPS-файлы из репозитория ЗаконЪ" }
-    val parsedUrl = URL(url)
-    val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
-        connectTimeout = 20_000
-        readTimeout = 60_000
-        requestMethod = "GET"
-        instanceFollowRedirects = false
+    target: java.io.File,
+    maxBytes: Long,
+    expectedSha256: String
+) {
+    require(isAllowedContentUrl(url)) {
+        "Загрузка правовой базы разрешена только с официального репозитория по HTTPS"
     }
+    var current = URL(url)
+    require(expectedSha256.matches(Regex("^[0-9a-fA-F]{64}$"))) {
+        "В manifest указан некорректный SHA-256 базы"
+    }
+    val parent = requireNotNull(target.parentFile) { "Не удалось определить каталог загрузки" }
+    check(parent.exists() || parent.mkdirs()) { "Не удалось создать каталог загрузки" }
+    val temporary = java.io.File(parent, target.name + ".part")
     try {
-        val code = conn.responseCode
-        if (code in 300..399) {
-            require(redirectsRemaining > 0) { "Превышен лимит перенаправлений" }
-            val loc = conn.getHeaderField("Location") ?: error("HTTP $code без Location")
-            val nextUrl = URL(parsedUrl, loc).toExternalForm()
-            require(isAllowedContentUrl(nextUrl)) { "Перенаправление за пределы репозитория запрещено" }
-            return httpGetBytes(nextUrl, maxBytes, redirectsRemaining - 1)
-        }
-        if (code !in 200..299) error("HTTP $code")
-        val len = conn.contentLengthLong
-        if (len > maxBytes) error("Пакет слишком большой")
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        conn.inputStream.use { input ->
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > maxBytes) error("Пакет слишком большой")
-                out.write(buf, 0, n)
+        repeat(MAX_CONTENT_REDIRECTS + 1) { redirectCount ->
+            val conn = (current.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    require(redirectCount < MAX_CONTENT_REDIRECTS) { "Слишком много перенаправлений при загрузке базы" }
+                    val location = conn.getHeaderField("Location")
+                        ?: error("Сервер вернул перенаправление без адреса")
+                    val next = URL(current, location)
+                    require(isAllowedContentUrl(next.toExternalForm(), allowReleaseAssetRedirect = true)) {
+                        "Запрещено перенаправление загрузки правовой базы на посторонний адрес"
+                    }
+                    current = next
+                } else {
+                    if (code !in 200..299) httpError(code)
+                    val contentLength = conn.contentLengthLong
+                    require(contentLength < 0L || contentLength <= maxBytes) {
+                        "Загружаемый файл превышает допустимый размер"
+                    }
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var total = 0L
+                    conn.inputStream.use { input ->
+                        temporary.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= maxBytes) { "Загружаемый файл превышает допустимый размер" }
+                                digest.update(buffer, 0, count)
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    require(actualSha.equals(expectedSha256, ignoreCase = true)) {
+                        "SHA-256 базы не совпал"
+                    }
+                    if (target.exists()) check(target.delete()) { "Не удалось заменить временный файл базы" }
+                    check(temporary.renameTo(target)) { "Не удалось сохранить загруженный файл базы" }
+                    return
+                }
+            } finally {
+                conn.disconnect()
             }
         }
-        return out.toByteArray()
+        error("Не удалось завершить перенаправление загрузки")
     } finally {
-        conn.disconnect()
+        temporary.delete()
     }
+}
+
+private fun copyBounded(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
+    val buffer = ByteArray(8192)
+    var total = 0L
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= maxBytes) { "Распакованная база превышает допустимый размер" }
+        output.write(buffer, 0, count)
+    }
+}
+private fun httpGetBytes(url: String, maxBytes: Int): ByteArray {
+    require(isAllowedContentUrl(url)) {
+        "Загрузка правовой базы разрешена только с официального репозитория по HTTPS"
+    }
+    var current = URL(url)
+    repeat(MAX_CONTENT_REDIRECTS + 1) { redirectCount ->
+        val conn = (current.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+        }
+        try {
+            val code = conn.responseCode
+            if (code in 300..399) {
+                require(redirectCount < MAX_CONTENT_REDIRECTS) { "Слишком много перенаправлений при загрузке базы" }
+                val location = conn.getHeaderField("Location")
+                    ?: error("Сервер вернул перенаправление без адреса")
+                val next = URL(current, location)
+                require(isAllowedContentUrl(next.toExternalForm(), allowReleaseAssetRedirect = true)) {
+                    "Запрещено перенаправление загрузки правовой базы на посторонний адрес"
+                }
+                current = next
+            } else {
+                if (code !in 200..299) httpError(code)
+                val contentLength = conn.contentLengthLong
+                require(contentLength < 0L || contentLength <= maxBytes.toLong()) {
+                    "Загружаемый файл превышает допустимый размер"
+                }
+                return conn.inputStream.use { readLimitedBytes(it, maxBytes) }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+    error("Не удалось завершить перенаправление загрузки")
 }
 
 @Composable
@@ -140,6 +264,124 @@ internal fun SettingsScreen(store: LegalStore, padding: PaddingValues) {
     }
 }
 
+/**
+ * Shared by the settings screen and the background WorkManager job.
+ * Returns a human-readable result; throws on network, signature or validation errors.
+ */
+internal suspend fun performContentUpdate(
+    context: android.content.Context,
+    store: LegalStore,
+    force: Boolean,
+    onRemoteInfo: (String) -> Unit = {}
+): String = withContext(Dispatchers.IO) {
+    val manifestBytes = try {
+        httpGetBytes(DEFAULT_CONTENT_MANIFEST_URL, 1024 * 1024)
+    } catch (_: java.io.FileNotFoundException) {
+        // No published content release yet: the bundled database stays in use.
+        return@withContext "Опубликованных обновлений правовой базы пока нет."
+    }
+    val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
+    val validation = manifest.optJSONObject("validation")
+        ?: error("Серверный манифест не содержит подтверждения проверки правовой базы")
+    require(validation.optString("status") == "validated") {
+        "Новый выпуск правовой базы ещё не прошёл проверку и не опубликован. Локальные данные сохранены."
+    }
+    val database = manifest.optJSONObject("database")
+        ?: error("Удалённые JSON-пакеты больше не принимаются. Требуется подписанный SQLite-выпуск.")
+    val signature = manifest.optJSONObject("signature")
+        ?: error("В манифесте отсутствует цифровая подпись издателя")
+    require(signature.optString("algorithm") == "SHA256withRSA") {
+        "Неподдерживаемый алгоритм подписи правовой базы"
+    }
+    val signatureUrl = signature.optString("download_url", "")
+    require(isAllowedContentUrl(signatureUrl)) { "Адрес подписи должен указывать на официальный репозиторий" }
+    verifyManifestSignature(manifestBytes, httpGetBytes(signatureUrl, 16 * 1024))
+    val version = manifest.optInt(
+        "version",
+        manifest.optInt(
+            "version_code",
+            manifest.optString("content_version").toIntOrNull() ?: 0
+        )
+    )
+    require(version > 0) { "В manifest отсутствует корректная версия контента" }
+    val label = manifest.optString(
+        "content_version",
+        manifest.optString("label", manifest.optString("effective_as_of", ""))
+    )
+    val databaseUrl = database.optString("download_url")
+        .takeIf { it.isNotBlank() }
+        ?: database.optString("url").takeIf { it.isNotBlank() }
+    if (databaseUrl != null) require(isAllowedContentUrl(databaseUrl)) {
+        "Адрес правовой базы должен указывать на официальный репозиторий"
+    }
+    val expectedSha = (
+        database.optString("sha256").takeIf { it.isNotBlank() }
+            ?: manifest.optString("sha256", "")
+        ).lowercase()
+    onRemoteInfo("Сервер: v$version · $label")
+    val installedVersion = store.installedPackVersion()
+    require(version >= installedVersion) {
+        "Сервер предлагает более старую базу v$version; установлена v$installedVersion. Понижение версии запрещено."
+    }
+    if (!force && version == installedVersion) {
+        return@withContext "Уже актуальная база (v$installedVersion)."
+    }
+
+    val delta = manifest.optJSONObject("delta")
+    if (!force && delta != null && store.installedPackVersion() > 0 &&
+        delta.optInt("from_version_code", -1) == store.installedPackVersion()
+    ) {
+        val deltaUrl = delta.optString("download_url", "")
+        val deltaSha = delta.optString("sha256", "").lowercase()
+        if (isAllowedContentUrl(deltaUrl) && deltaSha.isNotBlank() &&
+            delta.optInt("to_version_code", -1) == version
+        ) {
+            try {
+                val deltaBytes = httpGetBytes(deltaUrl, MAX_PACK_BYTES)
+                require(sha256Hex(deltaBytes) == deltaSha) { "SHA-256 обновления-дельты не совпал" }
+                val patchBytes = maybeGunzip(deltaBytes.inputStream()).use {
+                    readLimitedBytes(it, 128 * 1024 * 1024)
+                }
+                store.applyDatabaseDelta(String(patchBytes, Charsets.UTF_8), label, version)
+                return@withContext "Правовая база обновлена небольшим пакетом: v$version."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failed delta is rolled back; retry with the verified full DB below.
+                onRemoteInfo("Дельта не подошла; загружается полная база.")
+            }
+        }
+    }
+
+    if (!databaseUrl.isNullOrBlank()) {
+        require(expectedSha.isNotBlank()) { "В manifest отсутствует SHA-256 базы" }
+        val downloadedFile = java.io.File(context.cacheDir, "zakon-content-download.bin")
+        val sqliteFile = java.io.File(context.cacheDir, "zakon-content-install.sqlite")
+        try {
+            httpDownloadToFile(
+                databaseUrl,
+                downloadedFile,
+                MAX_DB_DOWNLOAD_BYTES,
+                expectedSha
+            )
+            java.io.BufferedInputStream(downloadedFile.inputStream()).use { buffered ->
+                maybeGunzip(buffered).use { input ->
+                    sqliteFile.outputStream().buffered().use { output ->
+                        copyBounded(input, output, MAX_DB_EXPANDED_BYTES)
+                    }
+                }
+            }
+            store.installDatabaseFile(sqliteFile, version, label)
+            "Правовая база установлена: v$version."
+        } finally {
+            downloadedFile.delete()
+            sqliteFile.delete()
+        }
+    } else {
+        error("В подписанном manifest не указан адрес SQLite-базы")
+    }
+}
+
 @Composable
 private fun ContentUpdateSection(store: LegalStore) {
     val context = LocalContext.current
@@ -149,39 +391,34 @@ private fun ContentUpdateSection(store: LegalStore) {
     var remoteInfo by remember { mutableStateOf<String?>(null) }
     val localVer = store.installedPackVersion()
     val localLabel = store.installedPackLabel()
+    var lastBackground by remember { mutableStateOf(ContentUpdateScheduler.lastStatus(context)) }
 
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        pendingImportUri = uri
-    }
-
-    fun checkAndDownload(force: Boolean) {
+        if (uri == null) return@rememberLauncherForActivityResult
         busy = true
         status = null
-        remoteInfo = null
         scope.launch {
             try {
-                val resultMsg = withContext(Dispatchers.IO) {
-                    val manifestBytes = httpGetBytes(DEFAULT_CONTENT_MANIFEST_URL)
-                    val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
-                    val remoteVer = manifest.getInt("version")
-                    val label = manifest.optString("label", "")
-                    val packUrl = manifest.getString("pack_url")
-                    val expectedSha = manifest.optString("sha256", "").lowercase()
-                    require(expectedSha.matches(Regex("[0-9a-f]{64}"))) { "Манифест без корректного SHA-256" }
-                    require(isAllowedContentUrl(packUrl)) { "pack_url должен указывать на HTTPS-файл этого репозитория" }
-                    val serverLabel = "Сервер: v$remoteVer · $label"
-                    if (!force && remoteVer <= store.installedPackVersion()) {
-                        return@withContext serverLabel to "Уже актуальная база (v${store.installedPackVersion()})."
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        String(readLimitedBytes(it, MAX_LOCAL_IMPORT_BYTES), Charsets.UTF_8)
                     }
-                    val packBytes = httpGetBytes(packUrl)
-                    val actual = sha256Hex(packBytes)
-                    if (actual != expectedSha) error("SHA-256 не совпал")
-                    val imported = store.importPackStream(packBytes.inputStream())
-                    serverLabel to "Обновлено: v${imported.version}. Статей: ${imported.articlesUpserted}"
+                        ?: error("Не удалось прочитать файл")
                 }
-                remoteInfo = resultMsg.first
-                status = resultMsg.second
+                val result = withContext(Dispatchers.IO) {
+                    store.importPackJson(
+                        text,
+                        requireNewer = false,
+                        installedLabelOverride = "Локальный импорт (не проверен)",
+                        // A user-supplied pack cannot claim official verification.
+                        forcedVerification = "unverified"
+                    )
+                }
+                status = "Импортирован непроверенный пакет: v${result.version}. " +
+                    "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 status = "Ошибка: ${e.message}"
             } finally {
@@ -190,8 +427,35 @@ private fun ContentUpdateSection(store: LegalStore) {
         }
     }
 
+    fun checkAndDownload(force: Boolean) {
+        busy = true
+        status = null
+        remoteInfo = null
+        scope.launch {
+            try {
+                status = performContentUpdate(context, store, force) { remoteInfo = it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                status = "Ошибка: ${e.message}"
+            } finally {
+                busy = false
+                lastBackground = ContentUpdateScheduler.lastStatus(context)
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Локально: v$localVer · $localLabel", color = Accent, fontWeight = FontWeight.SemiBold)
+        lastBackground?.let {
+            val format = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
+            Text(
+                (if (it.success) "Фоновая проверка: " else "Ошибка фоновой проверки: ") +
+                    "${format.format(java.util.Date(it.lastAttemptAt))} · ${it.message}",
+                color = if (it.success) Muted else Color(0xFFB71C1C),
+                fontSize = 12.sp
+            )
+        }
         remoteInfo?.let { Text(it, color = Muted, fontSize = 13.sp) }
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
         Button(

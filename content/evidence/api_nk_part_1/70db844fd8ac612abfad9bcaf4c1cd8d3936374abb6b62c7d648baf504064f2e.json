@@ -1,0 +1,21 @@
+{
+  "source_key": "api_nk_part_1",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:56:06Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 4639254,
+  "sha256": "70db844fd8ac612abfad9bcaf4c1cd8d3936374abb6b62c7d648baf504064f2e",
+  "evidence_file": "70db844fd8ac612abfad9bcaf4c1cd8d3936374abb6b62c7d648baf504064f2e.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "e896e3e743904bbc2c2b582aeec5b0959b2678c37843e9297c55f23a800b1246",
+  "raw_response_bytes": 15651154,
+  "document_id": "F7DE1846-3C6A-47AB-B440-B8E4CEA90C68",
+  "document_name": "НАЛОГОВЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ. ЧАСТЬ ПЕРВАЯ",
+  "document_number": "146-ФЗ",
+  "document_edition": "Редакция №199 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199803595 от 31.07.1998"
+}

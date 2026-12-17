@@ -1,5 +1,6 @@
 package ru.zakon.app
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -353,6 +354,15 @@ internal fun DocumentScreen(store: LegalStore, id: String, padding: PaddingValue
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Статус: ${currentDoc.legalStatus}", style = MaterialTheme.typography.bodySmall)
                         Text("Проверка источников: $verificationLabel", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        currentDoc.effectiveFrom?.let {
+                            Text("Редакция действует с: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
+                        currentDoc.verifiedAt?.let {
+                            Text("Дата проверки: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
+                        currentDoc.sourceRevision?.let {
+                            Text("Источник: $it", style = MaterialTheme.typography.bodySmall, color = LegalMuted)
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -455,12 +465,62 @@ internal fun ArticleScreen(
             article == null -> Text("Статья не найдена.")
             else -> {
                 val currentArticle = requireNotNull(article)
-                Text("Статья ${currentArticle.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
+                val context = LocalContext.current
+                val favorites = remember { context.getSharedPreferences("zakon_favorites", Context.MODE_PRIVATE) }
+                var isFavorite by remember(id) { mutableStateOf(id in favorites.getStringSet("ids", emptySet()).orEmpty()) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Статья ${currentArticle.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        val next = isFavorite
+                        favorites.edit().putStringSet("ids", favorites.getStringSet("ids", emptySet()).orEmpty().let { if (next) it - id else it + id }).apply()
+                        isFavorite = !next
+                    }) {
+                        Text(if (isFavorite) "★ В избранном" else "☆ В избранное")
+                    }
+                }
                 currentArticle.title?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = LegalMuted) }
                 Spacer(Modifier.height(8.dp))
                 Text(stripArticleHeading(currentArticle.body, currentArticle.number, currentArticle.title), style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
                 Spacer(Modifier.height(16.dp))
                 Text("Справочный текст. Для юридически значимых действий используйте актуальные официальные источники.", color = LegalMuted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FavoritesScreen(
+    store: LegalStore,
+    padding: PaddingValues,
+    onArticleClick: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var articles by remember { mutableStateOf<List<LegalArticle>?>(null) }
+    LaunchedEffect(store) {
+        articles = withContext(Dispatchers.IO) {
+            context.getSharedPreferences("zakon_favorites", Context.MODE_PRIVATE)
+                .getStringSet("ids", emptySet()).orEmpty()
+                .mapNotNull { runCatching { store.getArticle(it) }.getOrNull() }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Избранные статьи", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LegalNavy)
+        Spacer(Modifier.height(10.dp))
+        when {
+            articles == null -> CircularProgressIndicator(color = LegalGold)
+            articles!!.isEmpty() -> Text("Пока ничего не сохранено. Откройте статью и нажмите «☆ В избранное».", color = LegalMuted)
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(articles!!, key = { it.id }) { article ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onArticleClick(article.id) },
+                        shape = RoundedCornerShape(10.dp), color = LegalSurface, border = BorderStroke(1.dp, LegalLine)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Статья ${article.number}", fontWeight = FontWeight.SemiBold, color = LegalNavy)
+                            article.title?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LegalMuted) }
+                        }
+                    }
+                }
             }
         }
     }

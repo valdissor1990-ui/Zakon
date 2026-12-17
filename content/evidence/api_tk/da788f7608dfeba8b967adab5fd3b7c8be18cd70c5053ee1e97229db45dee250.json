@@ -1,0 +1,21 @@
+{
+  "source_key": "api_tk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:54:49Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2712873,
+  "sha256": "da788f7608dfeba8b967adab5fd3b7c8be18cd70c5053ee1e97229db45dee250",
+  "evidence_file": "da788f7608dfeba8b967adab5fd3b7c8be18cd70c5053ee1e97229db45dee250.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "582379a2694a66657031a1e0552cb9baff4b81ac542afbebd2a2ea158c11f876",
+  "raw_response_bytes": 9296461,
+  "document_id": "B11798FF-43B9-49DB-B06C-4223F9D555E2",
+  "document_name": "ТРУДОВОЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "197-ФЗ",
+  "document_edition": "Редакция №167 от 26.07.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200102414 от 30.12.2001"
+}

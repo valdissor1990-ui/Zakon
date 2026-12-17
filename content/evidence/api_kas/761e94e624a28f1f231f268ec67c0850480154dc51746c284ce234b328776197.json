@@ -1,0 +1,21 @@
+{
+  "source_key": "api_kas",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:58:03Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2260369,
+  "sha256": "761e94e624a28f1f231f268ec67c0850480154dc51746c284ce234b328776197",
+  "evidence_file": "761e94e624a28f1f231f268ec67c0850480154dc51746c284ce234b328776197.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "cb889cd6add7a40de9981bc772732eea61bc7c2212baee533af83bcdcff999dd",
+  "raw_response_bytes": 7737567,
+  "document_id": "6E6E7270-299C-4BB3-BEA1-BEC0BD05B667",
+  "document_name": "КОДЕКС АДМИНИСТРАТИВНОГО СУДОПРОИЗВОДСТВА РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "21-ФЗ",
+  "document_edition": "Редакция №54 от 09.04.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р201500817 от 08.03.2015"
+}

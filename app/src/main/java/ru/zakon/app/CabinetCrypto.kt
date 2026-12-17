@@ -225,7 +225,7 @@ class CabinetCrypto(private val context: Context) {
         val safe = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "file" }
         val out = File(cacheDir(), "${System.currentTimeMillis()}_$safe")
         FileOutputStream(out).use { it.write(plain) }
-        out.deleteOnExit()
+        // Cache files are wiped by clearViewCache(); deleteOnExit() is a no-op on Android.
         return out
     }
 

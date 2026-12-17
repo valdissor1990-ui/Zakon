@@ -1,0 +1,21 @@
+{
+  "source_key": "api_nk_part_2",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:56:32Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 15883576,
+  "sha256": "b0966547ecf1aae3d6674d187b5729a8474e9e77cf6b7a02b1b7ab5c4a7ad7e2",
+  "evidence_file": "b0966547ecf1aae3d6674d187b5729a8474e9e77cf6b7a02b1b7ab5c4a7ad7e2.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "014114024a681de97785b324989be750a094f7d0197e8f8c36db44dee3815cb8",
+  "raw_response_bytes": 53404167,
+  "document_id": "B5C1D49E-FAAD-4027-8721-C4ED5CA2F0A3",
+  "document_name": "НАЛОГОВЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ. ЧАСТЬ ВТОРАЯ",
+  "document_number": "117-ФЗ",
+  "document_edition": "Редакция №378 от 30.11.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200003621 от 05.08.2000"
+}

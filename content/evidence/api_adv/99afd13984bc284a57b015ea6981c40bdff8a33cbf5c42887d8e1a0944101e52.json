@@ -1,0 +1,21 @@
+{
+  "source_key": "api_adv",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:58:30Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 450245,
+  "sha256": "99afd13984bc284a57b015ea6981c40bdff8a33cbf5c42887d8e1a0944101e52",
+  "evidence_file": "99afd13984bc284a57b015ea6981c40bdff8a33cbf5c42887d8e1a0944101e52.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "2827340b71c245ece335cc5843c3aa9e19b658f364809ae5732a35b5fe28c5b9",
+  "raw_response_bytes": 1575485,
+  "document_id": "5A4A172A-E422-43D6-B122-D728804DEDB2",
+  "document_name": "Об адвокатской деятельности и адвокатуре в Российской Федерации",
+  "document_number": "63-ФЗ",
+  "document_edition": "Редакция №18 от 22.04.2024",
+  "document_state": "Действующий",
+  "document_registration": "Р200202810 от 31.05.2002"
+}

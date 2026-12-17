@@ -1,0 +1,21 @@
+{
+  "source_key": "api_sk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:55:03Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 551988,
+  "sha256": "b92b3ef850e8eb5d2fc6d82d4fd990a9262a17f9d1570c2e45bfeb6daeb01618",
+  "evidence_file": "b92b3ef850e8eb5d2fc6d82d4fd990a9262a17f9d1570c2e45bfeb6daeb01618.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "561ea256299ff9caa39a260165f351a2ad9212c9ff6687a6ebb2071a10bc1e9a",
+  "raw_response_bytes": 1944621,
+  "document_id": "7368A0BF-8291-4BFE-A615-D42BEDBA5478",
+  "document_name": "СЕМЕЙНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "223-ФЗ",
+  "document_edition": "Редакция №60 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199505301 от 29.12.1995"
+}

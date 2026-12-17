@@ -1,0 +1,21 @@
+{
+  "source_key": "api_uk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:53:26Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 3424075,
+  "sha256": "e0e6c6a55aaa85bdb6d6e05821f847959b7066b2bd4a58febd6d5d20a25894e5",
+  "evidence_file": "e0e6c6a55aaa85bdb6d6e05821f847959b7066b2bd4a58febd6d5d20a25894e5.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "44d53d689002d21dd0c6639ec1dd77561eeb0caaa79b472e0f2ecbc237965e2c",
+  "raw_response_bytes": 11366436,
+  "document_id": "8B7011EE-D871-4126-B9E5-4CA88C8EDB6C",
+  "document_name": "УГОЛОВНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "63-ФЗ",
+  "document_edition": "Редакция №326 от 02.12.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199602825 от 13.06.1996"
+}

@@ -1,1 +1,1 @@
-"""Official-source adapters for Zakon content agent. Never invent legal text."""
+"""Source-site adapters for capture and parsing helpers."""

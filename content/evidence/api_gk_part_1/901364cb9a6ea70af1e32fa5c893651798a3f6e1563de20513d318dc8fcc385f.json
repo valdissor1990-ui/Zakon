@@ -1,0 +1,21 @@
+{
+  "source_key": "api_gk_part_1",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:52:27Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2377854,
+  "sha256": "901364cb9a6ea70af1e32fa5c893651798a3f6e1563de20513d318dc8fcc385f",
+  "evidence_file": "901364cb9a6ea70af1e32fa5c893651798a3f6e1563de20513d318dc8fcc385f.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "eb5f346e1f9e499318e646da2c79e0da26b884a0fe16a0b88a9370a9d343444c",
+  "raw_response_bytes": 8013893,
+  "document_id": "EA4730E2-0388-4AEE-BD89-0CBC2C54574B",
+  "document_name": "ГРАЖДАНСКИЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ. ЧАСТЬ ПЕРВАЯ",
+  "document_number": "51-ФЗ",
+  "document_edition": "Редакция №131 от 10.06.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199405309 от 30.11.1994"
+}

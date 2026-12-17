@@ -1,0 +1,21 @@
+{
+  "source_key": "api_grk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:55:49Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 3930304,
+  "sha256": "07329adde1cd9bf8fbf6c831679a102d9a21e61058c23c78e59c82a3590d7ecb",
+  "evidence_file": "07329adde1cd9bf8fbf6c831679a102d9a21e61058c23c78e59c82a3590d7ecb.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "db4b0e77930b8d7ed5466739129df5f9072240b69fffc905d46b717ea6f511cb",
+  "raw_response_bytes": 13465167,
+  "document_id": "387507C3-B80D-4C0D-9291-8CDC81673F2B",
+  "document_name": "Градостроительный кодекс Российской Федерации",
+  "document_number": "190-ФЗ",
+  "document_edition": "Редакция №156 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200405555 от 29.12.2004"
+}

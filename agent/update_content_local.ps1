@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$branch = 'content/single-source-fill'
+$branch = 'main'
 $logDir = Join-Path $env:LOCALAPPDATA 'Zakon'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log = Join-Path $logDir 'autofill.log'
@@ -69,12 +69,16 @@ try {
         throw "push to $branch failed"
     }
 
+    $records = Get-Content -Raw (Join-Path $Worktree 'content\records\records.json') | ConvertFrom-Json
+    $releaseVersion = [string]$records.release.version
+    $releaseCode = [string]$records.release.version_code
+    Write-Log "New content release: $releaseVersion (version_code $releaseCode)"
     Invoke-Step 'gh' @(
         '-R', 'valdissor1990-ui/Zakon',
-        'workflow', 'run', 'content-auto-fill.yml',
-        '--ref', 'main', '-f', 'skip_capture=true'
+        'workflow', 'run', 'content-release.yml',
+        '--ref', 'main', '-f', "release_version=$releaseVersion"
     )
-    Write-Log 'CI publish dispatched'
+    Write-Log "CI content-release dispatched for $releaseVersion (approval required in legal-content-approval environment)"
 }
 catch {
     Write-Log "ERROR: $_"

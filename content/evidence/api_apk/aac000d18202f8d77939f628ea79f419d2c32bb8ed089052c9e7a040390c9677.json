@@ -1,0 +1,21 @@
+{
+  "source_key": "api_apk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:54:12Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2097994,
+  "sha256": "aac000d18202f8d77939f628ea79f419d2c32bb8ed089052c9e7a040390c9677",
+  "evidence_file": "aac000d18202f8d77939f628ea79f419d2c32bb8ed089052c9e7a040390c9677.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "8bd8ba32b5522dd8231cd72b967778d1570fe1404ce3de0e24b5672ab74d5e8e",
+  "raw_response_bytes": 7192402,
+  "document_id": "A2322F25-60CD-495C-A8C5-32E8951D5493",
+  "document_name": "Арбитражный процессуальный кодекс Российской Федерации",
+  "document_number": "95-ФЗ",
+  "document_edition": "Редакция №89 от 26.07.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200203806 от 24.07.2002"
+}

@@ -1,0 +1,21 @@
+{
+  "source_key": "api_gk_part_4",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:53:10Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 1607430,
+  "sha256": "40d6b1f2d49280b60836fcc229bee20dfac0d8868b4737d575fe3ae8e7381bce",
+  "evidence_file": "40d6b1f2d49280b60836fcc229bee20dfac0d8868b4737d575fe3ae8e7381bce.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "54ca231a366083550819649dfeaa33fea0d8098c4b5b3da0b3231b844cea2840",
+  "raw_response_bytes": 5625130,
+  "document_id": "CD39B92D-C20A-4681-9618-3A54D55FED81",
+  "document_name": "Гражданский кодекс Российской Федерации. Часть четвертая",
+  "document_number": "230-ФЗ",
+  "document_edition": "Редакция №47 от 04.08.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200603594 от 18.12.2006"
+}

@@ -1,0 +1,21 @@
+{
+  "source_key": "api_bk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-16T09:33:13Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 5094448,
+  "sha256": "bedf6768a0e865882602c7d13939d6360e329866187ee4c9b15d9d415f1a9d7c",
+  "evidence_file": "bedf6768a0e865882602c7d13939d6360e329866187ee4c9b15d9d415f1a9d7c.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "2fb0dbf11395cf4a2eaa9d0e300ea43ea92315062e13298cb0b9f31ebdb558f3",
+  "raw_response_bytes": 17250283,
+  "document_id": "8F21B21C-A408-42C4-B9FE-A939B863C84A",
+  "document_name": "БЮДЖЕТНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "145-ФЗ",
+  "document_edition": "Редакция №213 от 02.11.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р199803726 от 31.07.1998"
+}

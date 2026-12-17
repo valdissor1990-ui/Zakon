@@ -1,0 +1,21 @@
+{
+  "source_key": "api_zk",
+  "registry_id": "minjust_npa_search",
+  "requested_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "final_url": "https://pravo-search.minjust.ru/bigs/showDocument.action",
+  "retrieved_at": "2026-12-10T16:51:22Z",
+  "content_type": "text/html; charset=utf-8",
+  "byte_length": 2434101,
+  "sha256": "e66eb6f6122df3e1c623db523c37ea3599ea6d10f7076b319f65fb29174d5295",
+  "evidence_file": "e66eb6f6122df3e1c623db523c37ea3599ea6d10f7076b319f65fb29174d5295.source",
+  "legal_text_extraction_performed": false,
+  "evidence_mode": "official_field_copy_no_rewrite",
+  "raw_response_sha256": "94463d2a03a8bc3a14a2d9a0defa2826a159ee99b93a25806ff4c153bcef7e53",
+  "raw_response_bytes": 8222606,
+  "document_id": "9CF2F1C3-393D-4051-A52D-9923B0E51C0C",
+  "document_name": "ЗЕМЕЛЬНЫЙ КОДЕКС РОССИЙСКОЙ ФЕДЕРАЦИИ",
+  "document_number": "136-ФЗ",
+  "document_edition": "Редакция №173 от 02.12.2026",
+  "document_state": "Действующий",
+  "document_registration": "Р200101942 от 25.10.2001"
+}
