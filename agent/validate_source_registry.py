@@ -7,6 +7,26 @@ from urllib.parse import urlparse
 
 DEFAULT = Path(__file__).resolve().parents[1] / "content" / "sources" / "registry.json"
 
+
+def https_host(value: str, label: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{label} must be an HTTPS URL")
+    parsed = urlparse(value)
+    try:
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError(f"{label} has an invalid port") from error
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+    ):
+        raise ValueError(f"{label} must be a credential-free HTTPS URL on port 443")
+    return parsed.hostname.lower()
+
+
 def validate_registry(data: dict) -> None:
     sources = data.get("sources", [])
     rule = data.get("publication_rule", {})
@@ -39,7 +59,7 @@ def validate_registry(data: dict) -> None:
         state_sources += 1
         systems.add(item["system_id"])
         operators.add(item["operator_id"])
-        hosts.add(parsed.netloc.lower())
+        hosts.add(host)
     if state_sources < required_state:
         raise ValueError(f"Need at least {required_state} state-operated sources")
     if len(systems) < required_systems:
