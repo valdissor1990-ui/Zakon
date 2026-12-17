@@ -199,14 +199,7 @@ class LegalStoreMigrationTest {
         val bundled = File(context.cacheDir, "bundled-schema-test.sqlite")
         val store = LegalStore(context)
         try {
-            val raw = try {
-                context.assets.open("content/zakon-content.sqlite")
-            } catch (_: java.io.FileNotFoundException) {
-                java.util.zip.GZIPInputStream(context.assets.open("content/zakon-content.sqlite.gz"))
-            }
-            raw.use { input ->
-                bundled.outputStream().buffered().use { out -> input.copyTo(out) }
-            }
+            extractBundledDatabase(bundled)
             store.installDatabaseFile(bundled, 8, "bundled-draft-for-import-test", requireValidated = false)
             val pack = """
                 {
@@ -252,6 +245,38 @@ class LegalStoreMigrationTest {
         } finally {
             bundled.delete()
             store.close()
+        }
+    }
+
+    @Test
+    fun everyCodeMenuEntryMapsToBundledDocument() {
+        val bundled = File(context.cacheDir, "bundled-code-map-test.sqlite")
+        val store = LegalStore(context)
+        try {
+            extractBundledDatabase(bundled)
+            store.installDatabaseFile(bundled, 8, "bundled-draft-for-map-test", requireValidated = false)
+            for (code in AllRfCodes) {
+                val ids = documentIdsForCode(code.id)
+                assertTrue("Code ${code.id} has no document mapping", ids.isNotEmpty())
+                for (id in ids) {
+                    assertNotNull("Code ${code.id} maps to missing document $id", store.getDocument(id))
+                }
+            }
+            assertNotNull(store.getDocument("ru-constitution"))
+        } finally {
+            bundled.delete()
+            store.close()
+        }
+    }
+
+    private fun extractBundledDatabase(target: File) {
+        val raw = try {
+            context.assets.open("content/zakon-content.sqlite")
+        } catch (_: java.io.FileNotFoundException) {
+            java.util.zip.GZIPInputStream(context.assets.open("content/zakon-content.sqlite.gz"))
+        }
+        raw.use { input ->
+            target.outputStream().buffered().use { out -> input.copyTo(out) }
         }
     }
 

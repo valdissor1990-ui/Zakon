@@ -261,14 +261,14 @@ private fun ZakonApp(store: LegalStore) {
                         if (code != null) CodeHubScreen(
                             code = code, padding = padding,
                             onContent = {
-                                val docId = docIdForCodeId(id)
-                                if (docId != null) navigate("articles/$docId")
+                                val docIds = documentIdsForCode(id)
+                                if (docIds.isNotEmpty()) navigate("articles/${docIds.joinToString(",")}")
                             },
                             onLiability = { navigate("code/$id/liability") }
                         ) else PlaceholderLight("Не найдено", padding)
                     }
                     route.startsWith("articles/") -> CodeArticlesScreen(store, route.removePrefix("articles/"), padding, scrollIndexMap, route) { navigate("article/$it") }
-                    route == "constitution" -> CodeArticlesScreen(store, "const", padding, scrollIndexMap, "constitution") { navigate("article/$it") }
+                    route == "constitution" -> CodeArticlesScreen(store, "ru-constitution", padding, scrollIndexMap, "constitution") { navigate("article/$it") }
                     route == "search" -> SearchScreen(store, query, { query = it }, padding) { navigate("article/$it") }
                     route == "favorites" -> FavoritesScreen(store, padding) { navigate("article/$it") }
                     route == "settings" -> ContentUpdateScreen(store, padding)
@@ -423,9 +423,11 @@ private fun CodeArticlesScreen(store: LegalStore, documentId: String, padding: P
     val initial = scrollIndexMap[scrollKey] ?: 0
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initial)
     LaunchedEffect(documentId) {
+        val docIds = documentId.split(',').filter { it.isNotBlank() }
         val loaded = withContext(Dispatchers.IO) {
-            val doc = store.getDocument(documentId)
-            (doc?.title ?: documentId) to store.getArticles(documentId)
+            val docs = docIds.mapNotNull { store.getDocument(it) }
+            val list = docIds.flatMap { store.getArticles(it) }
+            (docs.joinToString(" / ") { it.title }.ifBlank { documentId }) to list
         }
         title = loaded.first
         articles = loaded.second
@@ -482,9 +484,27 @@ private fun GlassCard(icon: HomeFeatureIcon, title: String, modifier: Modifier =
     }
 }
 
-private fun docIdForCodeId(id: String): String? = when (id) {
-    "uk", "koap", "tk", "upk", "gpk", "sk", "zhk", "gk", "nk", "apk", "bk", "fz", "zk" -> id
-    else -> id
+internal fun documentIdsForCode(id: String): List<String> = when (id) {
+    "gk" -> listOf("ru-civil-code-part-1", "ru-civil-code-part-2", "ru-civil-code-part-3", "ru-civil-code-part-4")
+    "uk" -> listOf("ru-criminal-code")
+    "upk" -> listOf("ru-criminal-procedure-code")
+    "gpk" -> listOf("ru-civil-procedure-code")
+    "apk" -> listOf("ru-arbitration-procedure-code")
+    "koap" -> listOf("ru-administrative-offences-code")
+    "tk" -> listOf("ru-labour-code")
+    "sk" -> listOf("ru-family-code")
+    "zhk" -> listOf("ru-housing-code")
+    "zk" -> listOf("ru-land-code")
+    "grk" -> listOf("ru-urban-planning-code")
+    "nk" -> listOf("ru-tax-code-part-1", "ru-tax-code-part-2")
+    "bk" -> listOf("ru-budget-code")
+    "vk" -> listOf("ru-water-code")
+    "lk" -> listOf("ru-forest-code")
+    "air" -> listOf("ru-air-code")
+    "ktm" -> listOf("ru-merchant-shipping-code")
+    "kas" -> listOf("ru-code-of-administrative-judicial-procedure")
+    "uik" -> listOf("ru-penal-execution-code")
+    else -> emptyList()
 }
 
 @Composable
