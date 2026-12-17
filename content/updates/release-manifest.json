@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "version_code": 8,
+  "content_version": "0.2.0-auto",
+  "created_at": "2026-12-16T09:36:43Z",
+  "effective_as_of": "2026-12-16",
+  "database": {
+    "file": "zakon-content.sqlite",
+    "sha256": "2983d3b94fd5668495ad24822de58a15b19cd099ee9f8a34086b7d1541632abc",
+    "download_url": "https://github.com/valdissor1990-ui/Zakon/releases/download/content-0.2.0-auto/zakon-content.sqlite"
+  },
+  "validation": {
+    "status": "validated",
+    "documents": 26,
+    "manual_approval_required": false,
+    "approved_by_workflow": true
+  },
+  "signature": {
+    "algorithm": "SHA256withRSA",
+    "download_url": "https://github.com/valdissor1990-ui/Zakon/releases/download/content-0.2.0-auto/manifest.sig"
+  }
+}
