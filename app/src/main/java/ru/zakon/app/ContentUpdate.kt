@@ -395,36 +395,7 @@ private fun ContentUpdateSection(store: LegalStore) {
 
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        status = null
-        scope.launch {
-            try {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use {
-                        String(readLimitedBytes(it, MAX_LOCAL_IMPORT_BYTES), Charsets.UTF_8)
-                    }
-                        ?: error("Не удалось прочитать файл")
-                }
-                val result = withContext(Dispatchers.IO) {
-                    store.importPackJson(
-                        text,
-                        requireNewer = false,
-                        installedLabelOverride = "Локальный импорт (не проверен)",
-                        // A user-supplied pack cannot claim official verification.
-                        forcedVerification = "unverified"
-                    )
-                }
-                status = "Импортирован непроверенный пакет: v${result.version}. " +
-                    "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                status = "Ошибка: ${e.message}"
-            } finally {
-                busy = false
-            }
-        }
+        if (uri != null) pendingImportUri = uri
     }
 
     fun checkAndDownload(force: Boolean) {
@@ -500,8 +471,9 @@ private fun ContentUpdateSection(store: LegalStore) {
                                 } ?: error("Не удалось прочитать файл")
                             }
                             val result = withContext(Dispatchers.IO) {
-                                store.importPackStream(
-                                    bytes.inputStream(),
+                                store.importPackJson(
+                                    String(bytes, Charsets.UTF_8),
+                                    requireNewer = false,
                                     installedLabelOverride = "Локальный импорт (не проверен)",
                                     // A user-supplied pack cannot claim official verification.
                                     forcedVerification = "unverified"
@@ -509,6 +481,8 @@ private fun ContentUpdateSection(store: LegalStore) {
                             }
                             status = "Импортирован непроверенный пакет: v${result.version}. " +
                                 "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
                         } catch (e: Exception) {
                             status = "Ошибка: ${e.message}"
                         } finally {

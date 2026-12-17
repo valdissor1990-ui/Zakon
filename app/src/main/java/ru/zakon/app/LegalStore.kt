@@ -146,21 +146,6 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         for (column in listOf("source_revision", "verified_at", "effective_from")) {
             if (column !in existing) db.execSQL("ALTER TABLE documents ADD COLUMN $column TEXT")
         }
-        if (oldVersion < 9) {
-            dropFtsTriggers(db)
-            createFtsTriggers(db)
-            // v8 replaced the official KOAP/Constitution with seeds on some
-            // devices. Ask for a fresh download instead of reporting "up to date".
-            if (installedPackVersion() > 0) {
-                val koapArticles = db.rawQuery(
-                    "SELECT count(*) FROM articles WHERE document_id='koap'", null
-                ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-                if (koapArticles < 100) {
-                    metaPrefs.edit().putInt("pack_version", 0)
-                        .putString("pack_label", "требуется обновление").apply()
-                }
-            }
-        }
     }
 
     private fun createSchema(db: SQLiteDatabase) {
@@ -182,10 +167,6 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         db.execSQL(
             "CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts4(article_id UNINDEXED, document_title, article_number, article_title, body, tokenize=unicode61)"
         )
-        createFtsTriggers(db)
-    }
-
-    private fun createFtsTriggers(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TRIGGER IF NOT EXISTS articles_fts_insert AFTER INSERT ON articles BEGIN
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
@@ -197,25 +178,15 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             DELETE FROM articles_fts WHERE article_id=OLD.id;
         END"""
         )
-        // Reindex only when indexed content really changes: a pack import rewrites
-        // every row, and an unconditional DELETE by UNINDEXED article_id scans the
-        // whole FTS table per row (measured ~30 s for 9k articles).
         db.execSQL(
-            """CREATE TRIGGER IF NOT EXISTS articles_fts_update
-            AFTER UPDATE OF body, title, number, document_id ON articles
-            WHEN OLD.body IS NOT NEW.body OR OLD.title IS NOT NEW.title
-                OR OLD.number IS NOT NEW.number OR OLD.document_id IS NOT NEW.document_id
-            BEGIN
+            """CREATE TRIGGER IF NOT EXISTS articles_fts_update AFTER UPDATE ON articles BEGIN
             DELETE FROM articles_fts WHERE article_id=OLD.id;
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
             SELECT NEW.id,d.title,NEW.number,COALESCE(NEW.title,''),NEW.body FROM documents d WHERE d.id=NEW.document_id;
         END"""
         )
         db.execSQL(
-            """CREATE TRIGGER IF NOT EXISTS documents_fts_title_update
-            AFTER UPDATE OF title ON documents
-            WHEN OLD.title IS NOT NEW.title
-            BEGIN
+            """CREATE TRIGGER IF NOT EXISTS documents_fts_title_update AFTER UPDATE OF title ON documents BEGIN
             DELETE FROM articles_fts WHERE article_id IN (SELECT id FROM articles WHERE document_id=NEW.id);
             INSERT INTO articles_fts(article_id,document_title,article_number,article_title,body)
             SELECT a.id,NEW.title,a.number,COALESCE(a.title,''),a.body FROM articles a WHERE a.document_id=NEW.id;
@@ -787,15 +758,6 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                             arrayOf(documentId, documentId, "code", "", "справочный текст", forcedVerification ?: "pack")
                         )
                     }
-                    "articles" -> {
-                        reader.beginArray()
-                        while (reader.hasNext()) {
-                            upsertArticle(db, reader, markArticle, forcedVerification)
-                            artCount++
-                        }
-                        reader.endArray()
-                    }
-                    else -> reader.skipValue()
                 }
                 val articleValues = android.content.ContentValues().apply {
                     put("document_id", documentId)
@@ -833,142 +795,6 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         if (version > 0) metaPrefs.edit().putInt("pack_version", version).putString("pack_label", installedLabel).apply()
         return PackImportResult(version, label, docCount, artCount)
     }
-
-    private fun upsertDocument(
-        db: SQLiteDatabase,
-        reader: JsonReader,
-        mark: SQLiteStatement,
-        forcedVerification: String?
-    ) {
-        var id = ""
-        var title = ""
-        var type = "code"
-        var number = ""
-        var legalStatus = "справочный текст"
-        var verification = "pack"
-        reader.beginObject()
-        while (reader.hasNext()) {
-            when (reader.nextName()) {
-                "id" -> id = reader.nextString()
-                "title" -> title = reader.nextStringOrEmpty()
-                "document_type" -> type = reader.nextStringOrEmpty()
-                "number" -> number = reader.nextStringOrEmpty()
-                "legal_status" -> legalStatus = reader.nextStringOrEmpty()
-                "verification_status" -> verification = reader.nextStringOrEmpty()
-                else -> reader.skipValue()
-            }
-        }
-        reader.endObject()
-        require(id.isNotEmpty()) { "Документ без id" }
-        if (title.isEmpty()) title = id
-        if (forcedVerification != null) verification = forcedVerification
-        // UPDATE then INSERT — avoids CASCADE delete of articles (ZAK-07)
-        val updated = db.compileStatement(
-            "UPDATE documents SET title=?,document_type=?,number=?,legal_status=?,verification_status=? WHERE id=?"
-        ).use { st ->
-            st.bindString(1, title)
-            st.bindString(2, type)
-            st.bindString(3, number)
-            st.bindString(4, legalStatus)
-            st.bindString(5, verification)
-            st.bindString(6, id)
-            st.executeUpdateDelete()
-        }
-        if (updated == 0) {
-            db.execSQL(
-                "INSERT INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                arrayOf(id, title, type, number, legalStatus, verification)
-            )
-        }
-        mark.bindString(1, id)
-        mark.executeInsert()
-    }
-
-    private fun upsertArticle(
-        db: SQLiteDatabase,
-        reader: JsonReader,
-        mark: SQLiteStatement,
-        forcedVerification: String?
-    ) {
-        var id = ""
-        var documentId = ""
-        var ordinal = 0
-        var number = ""
-        var title: String? = null
-        var body = ""
-        reader.beginObject()
-        while (reader.hasNext()) {
-            when (reader.nextName()) {
-                "id" -> id = reader.nextString()
-                "document_id" -> documentId = reader.nextString()
-                "ordinal" -> ordinal = reader.nextInt()
-                "number" -> number = reader.nextStringOrEmpty()
-                "title" -> title = if (reader.peek() == JsonToken.NULL) {
-                    reader.nextNull()
-                    null
-                } else {
-                    reader.nextString()
-                }
-                "body" -> body = reader.nextString()
-                else -> reader.skipValue()
-            }
-        }
-        reader.endObject()
-        require(id.isNotEmpty() && documentId.isNotEmpty()) { "Статья без id или document_id" }
-        db.rawQuery("SELECT 1 FROM documents WHERE id=? LIMIT 1", arrayOf(documentId)).use { c ->
-            if (!c.moveToFirst()) {
-                db.execSQL(
-                    "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                    arrayOf(documentId, documentId, "code", "", "справочный текст", forcedVerification ?: "pack")
-                )
-            }
-        }
-        // UPDATE first: REPLACE deletes and recreates the row, running delete
-        // triggers and potentially breaking future foreign-key dependents.
-        val updated = db.compileStatement(
-            "UPDATE articles SET document_id=?,ordinal=?,number=?,title=?,body=? WHERE id=?"
-        ).use { st ->
-            st.bindString(1, documentId)
-            st.bindLong(2, ordinal.toLong())
-            st.bindString(3, number)
-            if (title == null) st.bindNull(4) else st.bindString(4, title)
-            st.bindString(5, body)
-            st.bindString(6, id)
-            st.executeUpdateDelete()
-        }
-        if (updated == 0) {
-            db.execSQL(
-                "INSERT INTO articles(id,document_id,ordinal,number,title,body) VALUES(?,?,?,?,?,?)",
-                arrayOf(id, documentId, ordinal, number, title, body)
-            )
-        }
-        mark.bindString(1, id)
-        mark.executeInsert()
-    }
-}
-
-private fun JsonReader.nextStringOrEmpty(): String =
-    if (peek() == JsonToken.NULL) {
-        nextNull()
-        ""
-    } else {
-        nextString()
-    }
-
-// Packs may be plain JSON or gzip (published size is ~8x smaller).
-internal fun maybeGunzip(input: InputStream): InputStream {
-    val buffered = BufferedInputStream(input)
-    buffered.mark(2)
-    val magic = ByteArray(2)
-    var read = 0
-    while (read < 2) {
-        val n = buffered.read(magic, read, 2 - read)
-        if (n < 0) break
-        read += n
-    }
-    buffered.reset()
-    val gzipped = read == 2 && magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte()
-    return if (gzipped) GZIPInputStream(buffered) else buffered
 }
 
 /** Quotes every token so FTS4 operators (AND, OR, NOT, NEAR, wildcards, quotes) are plain text. */
