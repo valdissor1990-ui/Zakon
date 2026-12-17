@@ -49,7 +49,6 @@ class MainActivity : FragmentActivity() {
         ContentUpdateScheduler.schedule(applicationContext)
         setContent {
             val store = remember { LegalStore.getInstance(applicationContext) }
-            DisposableEffect(store) { onDispose { store.close() } }
             MaterialTheme(colorScheme = LegalColors) { ZakonApp(store) }
         }
     }

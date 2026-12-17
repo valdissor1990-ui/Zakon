@@ -40,10 +40,43 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Build bundled legal content
+      - name: Embed validated published legal content
         run: |
           set -euo pipefail
-          python agent/build_database.py --records content/records/records.json --output dist/content
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest_path = Path("content/updates/release-manifest.json")
+          if not manifest_path.is_file():
+              raise SystemExit("content/updates/release-manifest.json is missing; publish the content release first")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if manifest.get("validation", {}).get("status") != "validated":
+              raise SystemExit("Published content manifest must be validated before embedding in a release APK")
+          url = manifest["database"]["download_url"]
+          if not url.startswith("https://github.com/valdissor1990-ui/Zakon/releases/download/"):
+              raise SystemExit(f"Unexpected content download URL: {url}")
+          out = Path("dist/content")
+          out.mkdir(parents=True, exist_ok=True)
+          (out / "url.txt").write_text(url, encoding="utf-8")
+          (out / "expected_sha256.txt").write_text(manifest["database"]["sha256"].lower(), encoding="utf-8")
+          (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("Embedding validated content", manifest["content_version"], "version_code", manifest["version_code"])
+          PY
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 \
+            -o dist/content/zakon-content.sqlite "$(cat dist/content/url.txt)"
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          sqlite = Path("dist/content/zakon-content.sqlite")
+          expected = Path("dist/content/expected_sha256.txt").read_text(encoding="utf-8").strip()
+          actual = hashlib.sha256(sqlite.read_bytes()).hexdigest()
+          if actual != expected:
+              raise SystemExit("Published database SHA-256 does not match its manifest")
+          Path("dist/content/url.txt").unlink()
+          Path("dist/content/expected_sha256.txt").unlink()
+          PY
           mkdir -p app/src/main/assets/content
           cp dist/content/manifest.json app/src/main/assets/content/manifest.json
           gzip -9 -c dist/content/zakon-content.sqlite > app/src/main/assets/content/zakon-content.sqlite.gz

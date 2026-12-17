@@ -63,4 +63,17 @@ class ContentImportTest {
             "https://raw.githubusercontent.com/attacker/Other/main/pack.json"
         ))
     }
+
+    @Test
+    fun rejectsDotSegmentsInAllowedUrls() {
+        assertFalse(isAllowedContentUrl(
+            "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/../../attacker/Other/main/pack.json"
+        ))
+        assertFalse(isAllowedContentUrl(
+            "https://raw.githubusercontent.com/valdissor1990-ui/Zakon/%2e%2e/attacker/Other/main/pack.json"
+        ))
+        assertFalse(isAllowedContentUrl(
+            "https://github.com/valdissor1990-ui/Zakon/releases/download/content-1/../other/file.sqlite"
+        ))
+    }
 }

@@ -182,8 +182,7 @@ class LegalStoreMigrationTest {
             """.trimIndent()
             store.importPackJson(
                 pack,
-                installedLabelOverride = "Локальный импорт (не проверен)",
-                forcedVerification = "unverified"
+                installedLabelOverride = "Локальный импорт (не проверен)"
             )
 
             assertEquals("unverified", store.getDocument("legacy-doc")?.verificationStatus)
@@ -191,6 +190,67 @@ class LegalStoreMigrationTest {
             assertNull(store.getArticle("legacy-article"))
             assertEquals("Текст новой статьи", store.getArticle("fresh-article")?.body)
         } finally {
+            store.close()
+        }
+    }
+
+    @Test
+    fun localJsonImportWorksOnFullBundledSchemaAndKeepsOfficialVersion() {
+        val bundled = File(context.cacheDir, "bundled-schema-test.sqlite")
+        val store = LegalStore(context)
+        try {
+            val raw = try {
+                context.assets.open("content/zakon-content.sqlite")
+            } catch (_: java.io.FileNotFoundException) {
+                java.util.zip.GZIPInputStream(context.assets.open("content/zakon-content.sqlite.gz"))
+            }
+            raw.use { input ->
+                bundled.outputStream().buffered().use { out -> input.copyTo(out) }
+            }
+            store.installDatabaseFile(bundled, 8, "bundled-draft-for-import-test", requireValidated = false)
+            val pack = """
+                {
+                  "version": 999999,
+                  "label": "local-full-schema",
+                  "documents": [{
+                    "id": "local-import-doc", "title": "Импортированный документ", "document_type": "code",
+                    "number": "1", "legal_status": "справочный текст", "verification_status": "approved"
+                  }],
+                  "articles": [{
+                    "id": "local-import-article", "document_id": "local-import-doc", "ordinal": 1,
+                    "number": "1", "title": "Статья 1", "body": "Текст импортированной статьи"
+                  }]
+                }
+            """.trimIndent()
+            store.importPackJson(pack, installedLabelOverride = "Локальный импорт (не проверен)")
+
+            val imported = store.getDocument("local-import-doc")
+            assertNotNull(imported)
+            assertEquals("unverified", imported?.verificationStatus)
+            assertEquals("Текст импортированной статьи", store.getArticle("local-import-article")?.body)
+            assertEquals("Импортированный документ", store.getDocument("local-import-doc")?.title)
+            // The untrusted file must not raise the installed version or block official updates.
+            assertEquals(8, store.installedPackVersion())
+            assertEquals("Локальный импорт (не проверен)", store.installedPackLabel())
+            assertTrue("Expected existing bundled documents to remain", store.getDocuments().size > 1)
+
+            SQLiteDatabase.openDatabase(contentFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery(
+                    "SELECT d.source_id, d.text_sha256, s.source_type FROM documents d JOIN sources s ON s.id=d.source_id WHERE d.id='local-import-doc'",
+                    null
+                ).use { c ->
+                    assertTrue("Imported document must reference a source", c.moveToFirst())
+                    assertTrue(c.getLong(0) > 0)
+                    assertEquals(64, c.getString(1).length)
+                    assertEquals("local_import", c.getString(2))
+                }
+                db.rawQuery("SELECT value FROM content_metadata WHERE key='local_modified'", null).use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals("1", c.getString(0))
+                }
+            }
+        } finally {
+            bundled.delete()
             store.close()
         }
     }

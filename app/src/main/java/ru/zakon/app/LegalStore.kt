@@ -48,6 +48,7 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         // Serialize installs even if more than one screen requests an update at the same time.
         private val databaseInstallLock = Any()
         private const val BUNDLED_DB_MAX_EXPANDED_BYTES = 512L * 1024 * 1024
+        private const val LOCAL_IMPORT_SOURCE_URL = "local-import://unverified"
 
         @Volatile
         private var instance: LegalStore? = null
@@ -92,14 +93,17 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             val staged = java.io.File(parent, "zakon-content.db.migration")
             try {
                 legacy.copyTo(staged, overwrite = true)
+                // integrity_check validates the FTS4 inverted index, which writes to
+                // the shadow tables; a read-only handle fails with "readonly database".
                 val stagedDb = SQLiteDatabase.openDatabase(
-                    staged.absolutePath, null, SQLiteDatabase.OPEN_READONLY
+                    staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
                 )
                 try {
-                    stagedDb.rawQuery("PRAGMA integrity_check", null).use { cursor ->
-                        require(cursor.moveToFirst() && cursor.getString(0) == "ok") {
-                            "Старая база повреждена; исходный файл сохранён, миграция не выполнена"
-                        }
+                    val integrity = stagedDb.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else "нет результата"
+                    }
+                    require(integrity == "ok") {
+                        "Старая база повреждена ($integrity); исходный файл сохранён, миграция не выполнена"
                     }
                 } finally {
                     stagedDb.close()
@@ -311,12 +315,23 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         }
     }
 
+    private val isDebuggable: Boolean
+        get() = (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    private fun hasValidatedRelease(): Boolean = try {
+        readableDatabase.rawQuery("SELECT 1 FROM content_release WHERE status='validated' LIMIT 1", null).use {
+            it.moveToFirst()
+        }
+    } catch (_: Exception) {
+        false
+    }
+
     /**
-     * First-launch install of the bundled content database. Assets ship inside the
-     * signed APK, so the bundled release is trusted without the network manifest.
+     * First-launch install of the bundled content database. Release builds ship only
+     * a validated published database and refuse bundled draft content; debug builds
+     * may use the draft built from records by CI.
      */
     fun ensureBundledContentInstalled(): Boolean {
-        if (installedPackVersion() > 0 && getDocuments().isNotEmpty()) return true
         val manifestText = try {
             appContext.assets.open("content/manifest.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (_: Exception) {
@@ -325,20 +340,46 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         val manifest = try { org.json.JSONObject(manifestText) } catch (_: Exception) { return false }
         val version = manifest.optInt("version_code", 0)
         if (version <= 0) return false
+        val requireValidated = !isDebuggable
+        if (requireValidated) {
+            val status = manifest.optJSONObject("validation")?.optString("status") ?: "draft"
+            if (status != "validated") {
+                android.util.Log.e("LegalStore", "Bundled content is not validated; refusing to install it in a release build")
+                return false
+            }
+        }
         val label = manifest.optString("content_version", "")
             .ifBlank { manifest.optString("effective_as_of", "") }
             .ifBlank { "встроенная база" }
-        if (installedPackVersion() >= version && getDocuments().isNotEmpty()) return true
+        val installed = installedPackVersion()
+        val hasContent = getDocuments().isNotEmpty()
+        if (hasContent && installed > version) return true
+        if (hasContent && installed == version && (!requireValidated || hasValidatedRelease())) return true
         val sqliteFile = java.io.File(appContext.cacheDir, "bundled-content.sqlite")
         try {
-            appContext.assets.open("content/zakon-content.sqlite.gz").use { raw ->
-                java.util.zip.GZIPInputStream(raw).use { gz ->
+            // AGP decompresses .gz assets during merge, so the APK ships the database
+            // as content/zakon-content.sqlite. Keep the .gz branch for other builds.
+            val plain = try {
+                appContext.assets.open("content/zakon-content.sqlite")
+            } catch (_: java.io.FileNotFoundException) {
+                null
+            }
+            if (plain != null) {
+                plain.use { raw ->
                     sqliteFile.outputStream().buffered().use { out ->
-                        copyBoundedForStore(gz, out, BUNDLED_DB_MAX_EXPANDED_BYTES)
+                        copyBoundedForStore(raw, out, BUNDLED_DB_MAX_EXPANDED_BYTES)
+                    }
+                }
+            } else {
+                appContext.assets.open("content/zakon-content.sqlite.gz").use { raw ->
+                    java.util.zip.GZIPInputStream(raw).use { gz ->
+                        sqliteFile.outputStream().buffered().use { out ->
+                            copyBoundedForStore(gz, out, BUNDLED_DB_MAX_EXPANDED_BYTES)
+                        }
                     }
                 }
             }
-            installDatabaseFile(sqliteFile, version, label, requireValidated = false)
+            installDatabaseFile(sqliteFile, version, label, requireValidated = requireValidated)
             return getDocuments().isNotEmpty()
         } finally {
             sqliteFile.delete()
@@ -508,7 +549,8 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     }
 
     private fun validateContentDatabase(file: java.io.File, requireValidated: Boolean = true) {
-        val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        // Read-write: PRAGMA integrity_check verifies the FTS4 index and needs to write.
+        val db = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         try {
             val integrity = db.rawQuery("PRAGMA integrity_check", null).use { c ->
                 if (c.moveToFirst()) c.getString(0) else "no result"
@@ -614,6 +656,13 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
             }
         }
 
+        // A locally imported pack cannot be patched by an official delta.
+        db.rawQuery("SELECT value FROM content_metadata WHERE key='local_modified'", null).use { cursor ->
+            require(!cursor.moveToFirst() || cursor.getString(0) != "1") {
+                "Локальные данные изменены импортом; требуется полная база."
+            }
+        }
+
         // Defer FK enforcement during row changes, then validate the final relational graph.
         db.setForeignKeyConstraintsEnabled(false)
         try {
@@ -681,19 +730,17 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
     fun importPackJson(
         json: String,
         requireNewer: Boolean = false,
-        installedLabelOverride: String? = null,
-        forcedVerification: String? = null
+        installedLabelOverride: String? = null
     ): PackImportResult = synchronized(databaseInstallLock) {
         val db = writableDatabase
-        importPackJsonInto(db, json, requireNewer, installedLabelOverride, forcedVerification)
+        importPackJsonInto(db, json, requireNewer, installedLabelOverride)
     }
 
     private fun importPackJsonInto(
         db: SQLiteDatabase,
         json: String,
         requireNewer: Boolean,
-        installedLabelOverride: String?,
-        forcedVerification: String?
+        installedLabelOverride: String?
     ): PackImportResult {
         val root = JSONObject(json)
         val version = root.optInt("version", 0)
@@ -708,6 +755,17 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         var docCount = 0
         var artCount = 0
 
+        // The release schema makes source_id and text_sha256 NOT NULL and restricts
+        // verification_status; older lightweight schemas lacked those columns.
+        val documentColumns = db.rawQuery("PRAGMA table_info(documents)", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(1)) }
+        }
+        val fullSchema = "source_id" in documentColumns && "text_sha256" in documentColumns &&
+            db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sources'", null)
+                .use { it.moveToFirst() }
+        val localSourceId = if (fullSchema) ensureLocalImportSource(db) else null
+        val placeholderHash = sha256Hex("")
+
         // Track what this pack contains, so articles that disappeared from the
         // official text (repealed or merged norms) do not stay searchable forever.
         db.execSQL("CREATE TEMP TABLE IF NOT EXISTS imported_docs(id TEXT PRIMARY KEY)")
@@ -717,32 +775,29 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         val markDocument = db.compileStatement("INSERT OR IGNORE INTO imported_docs(id) VALUES(?)")
         val markArticle = db.compileStatement("INSERT OR IGNORE INTO imported_articles(id) VALUES(?)")
 
+        val currentVersion = installedPackVersion()
         db.beginTransaction()
         try {
             for (i in 0 until docs.length()) {
                 val o = docs.getJSONObject(i)
                 val id = o.getString("id")
-                val values = arrayOf(
-                    o.optString("title", id),
-                    o.optString("document_type", "code"),
-                    o.optString("number", ""),
-                    o.optString("legal_status", "справочный текст"),
-                    forcedVerification ?: o.optString("verification_status", "pack")
-                )
-                val changed = db.update(
-                    "documents",
-                    android.content.ContentValues().apply {
-                        put("title", values[0]); put("document_type", values[1])
-                        put("number", values[2]); put("legal_status", values[3])
-                        put("verification_status", values[4])
-                    },
-                    "id=?",
-                    arrayOf(id)
-                )
-                if (changed == 0) db.execSQL(
-                    "INSERT INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                    arrayOf(id, *values)
-                )
+                val values = android.content.ContentValues().apply {
+                    put("title", o.optString("title", id))
+                    put("document_type", o.optString("document_type", "code"))
+                    put("number", o.optString("number", ""))
+                    put("legal_status", o.optString("legal_status", "справочный текст"))
+                    // A user-supplied file can never claim official verification.
+                    put("verification_status", "unverified")
+                    if (fullSchema) {
+                        put("source_id", localSourceId)
+                        put("text_sha256", placeholderHash)
+                    }
+                }
+                val changed = db.update("documents", values, "id=?", arrayOf(id))
+                if (changed == 0) {
+                    values.put("id", id)
+                    db.insertOrThrow("documents", null, values)
+                }
                 markDocument.bindString(1, id)
                 markDocument.executeInsert()
                 docCount++
@@ -753,10 +808,19 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 val documentId = o.getString("document_id")
                 db.rawQuery("SELECT 1 FROM documents WHERE id=? LIMIT 1", arrayOf(documentId)).use { c ->
                     if (!c.moveToFirst()) {
-                        db.execSQL(
-                            "INSERT OR IGNORE INTO documents(id,title,document_type,number,legal_status,verification_status) VALUES(?,?,?,?,?,?)",
-                            arrayOf(documentId, documentId, "code", "", "справочный текст", forcedVerification ?: "pack")
-                        )
+                        val values = android.content.ContentValues().apply {
+                            put("id", documentId)
+                            put("title", documentId)
+                            put("document_type", "code")
+                            put("number", "")
+                            put("legal_status", "справочный текст")
+                            put("verification_status", "unverified")
+                            if (fullSchema) {
+                                put("source_id", localSourceId)
+                                put("text_sha256", placeholderHash)
+                            }
+                        }
+                        db.insertOrThrow("documents", null, values)
                     }
                 }
                 val articleValues = android.content.ContentValues().apply {
@@ -782,8 +846,13 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
                 WHERE document_id IN (SELECT id FROM imported_docs)
                     AND id NOT IN (SELECT id FROM imported_articles)"""
             )
+            if (fullSchema) refreshImportedTextDigests(db)
+            // The local import must not impersonate an official release: keep the
+            // installed version, flag the database as locally modified (signed deltas
+            // are refused) and require a full official database to replace it.
             val installedLabel = installedLabelOverride ?: label
-            if (version > 0) writeContentMetadata(db, version, installedLabel)
+            writeContentMetadata(db, currentVersion, installedLabel)
+            db.execSQL("INSERT OR REPLACE INTO content_metadata(key,value) VALUES('local_modified','1')")
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -792,8 +861,56 @@ class LegalStore(context: Context) : SQLiteOpenHelper(context.applicationContext
         }
 
         val installedLabel = installedLabelOverride ?: label
-        if (version > 0) metaPrefs.edit().putInt("pack_version", version).putString("pack_label", installedLabel).apply()
+        metaPrefs.edit().putInt("pack_version", currentVersion).putString("pack_label", installedLabel).apply()
         return PackImportResult(version, label, docCount, artCount)
+    }
+
+    private fun sha256Hex(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun ensureLocalImportSource(db: SQLiteDatabase): Long {
+        db.rawQuery("SELECT id FROM sources WHERE official_url=? LIMIT 1", arrayOf(LOCAL_IMPORT_SOURCE_URL)).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        val retrievedAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date())
+        db.execSQL(
+            "INSERT INTO sources(name,publisher,official_url,source_type,retrieved_at,sha256,notes) VALUES(?,?,?,?,?,?,?)",
+            arrayOf(
+                "Локальный импорт (не проверен)",
+                "Пользовательский файл",
+                LOCAL_IMPORT_SOURCE_URL,
+                "local_import",
+                retrievedAt,
+                sha256Hex(""),
+                "Файл импортирован с устройства пользователя; не является официальным источником"
+            )
+        )
+        return db.rawQuery("SELECT last_insert_rowid()", null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else error("Не удалось создать источник локального импорта")
+        }
+    }
+
+    private fun refreshImportedTextDigests(db: SQLiteDatabase) {
+        val importedIds = mutableListOf<String>()
+        db.rawQuery("SELECT id FROM imported_docs", null).use { c ->
+            while (c.moveToNext()) importedIds.add(c.getString(0))
+        }
+        for (docId in importedIds) {
+            val text = StringBuilder()
+            db.rawQuery("SELECT title, body FROM articles WHERE document_id=? ORDER BY ordinal", arrayOf(docId)).use { c ->
+                while (c.moveToNext()) {
+                    if (text.isNotEmpty()) text.append('\n')
+                    text.append(c.getString(0) ?: "").append('\n').append(c.getString(1))
+                }
+            }
+            db.execSQL(
+                "UPDATE documents SET text_sha256=? WHERE id=?",
+                arrayOf(sha256Hex(text.toString()), docId)
+            )
+        }
     }
 }
 

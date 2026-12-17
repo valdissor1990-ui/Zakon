@@ -93,16 +93,14 @@ jobs:
           done
           exit 1
 
-      - name: Upload draft content package
+      - name: Upload draft content manifest
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: auto-fill-dist
-          path: |
-            dist/content/
-            content/records/records.json
+          path: dist/content/manifest.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
 
       - name: Summary
         if: always()

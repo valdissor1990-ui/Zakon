@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -42,6 +44,9 @@ private const val MAX_CONTENT_REDIRECTS = 5
 private const val REPOSITORY_PATH_PREFIX = "/valdissor1990-ui/Zakon/"
 private const val RELEASE_DOWNLOAD_PREFIX = "/valdissor1990-ui/Zakon/releases/download/"
 
+// Serializes UI and WorkManager updates in this process: both share fixed temp file names.
+private val contentUpdateMutex = Mutex()
+
 /**
  * Only the Zakon repository on GitHub may serve signed content. Redirects from
  * github.com release assets land on GitHub's asset hosts.
@@ -52,7 +57,9 @@ internal fun isAllowedContentUrl(value: String, allowReleaseAssetRedirect: Boole
     val cleanAuthority = parsed.userInfo == null && (parsed.port == -1 || parsed.port == 443)
     val host = parsed.host.lowercase()
     val path = parsed.path
-    https && cleanAuthority && (
+    val unsafePath = path.split('/').any { it == "." || it == ".." } ||
+        Regex("(?i)%2e").containsMatchIn(path)
+    https && cleanAuthority && !unsafePath && (
         (host == "raw.githubusercontent.com" && path.startsWith(REPOSITORY_PATH_PREFIX)) ||
             (host == "github.com" && path.startsWith(RELEASE_DOWNLOAD_PREFIX)) ||
             (allowReleaseAssetRedirect &&
@@ -273,7 +280,8 @@ internal suspend fun performContentUpdate(
     store: LegalStore,
     force: Boolean,
     onRemoteInfo: (String) -> Unit = {}
-): String = withContext(Dispatchers.IO) {
+): String = contentUpdateMutex.withLock {
+    withContext(Dispatchers.IO) {
     val manifestBytes = try {
         httpGetBytes(DEFAULT_CONTENT_MANIFEST_URL, 1024 * 1024)
     } catch (_: java.io.FileNotFoundException) {
@@ -380,6 +388,7 @@ internal suspend fun performContentUpdate(
     } else {
         error("В подписанном manifest не указан адрес SQLite-базы")
     }
+    }
 }
 
 @Composable
@@ -389,8 +398,12 @@ private fun ContentUpdateSection(store: LegalStore) {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var remoteInfo by remember { mutableStateOf<String?>(null) }
-    val localVer = store.installedPackVersion()
-    val localLabel = store.installedPackLabel()
+    val localVer by produceState(0, status) {
+        value = withContext(Dispatchers.IO) { store.installedPackVersion() }
+    }
+    val localLabel by produceState("", status) {
+        value = withContext(Dispatchers.IO) { store.installedPackLabel() }
+    }
     var lastBackground by remember { mutableStateOf(ContentUpdateScheduler.lastStatus(context)) }
 
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -474,12 +487,10 @@ private fun ContentUpdateSection(store: LegalStore) {
                                 store.importPackJson(
                                     String(bytes, Charsets.UTF_8),
                                     requireNewer = false,
-                                    installedLabelOverride = "Локальный импорт (не проверен)",
-                                    // A user-supplied pack cannot claim official verification.
-                                    forcedVerification = "unverified"
+                                    installedLabelOverride = "Локальный импорт (не проверен)"
                                 )
                             }
-                            status = "Импортирован непроверенный пакет: v${result.version}. " +
+                            status = "Импортирован непроверенный пакет (версия в файле: v${result.version}). " +
                                 "Документов: ${result.documentsUpserted}, статей: ${result.articlesUpserted}"
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
