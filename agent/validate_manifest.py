@@ -2,15 +2,30 @@
 """Validate a manually approved content release and its SQLite payload."""
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlparse
 
 REQUIRED = ("schema_version", "version_code", "content_version", "created_at",
             "effective_as_of", "database", "validation")
 
+
+
+def find_openssl() -> str:
+    found = shutil.which("openssl")
+    if found:
+        return found
+    for candidate in (
+        r"C:\Program Files\Git\usr\bin\openssl.exe",
+        r"C:\Program Files\Git\mingw64\bin\openssl.exe",
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return "openssl"
 
 
 def resolve_database_path(manifest_path: Path, filename: str) -> Path:
@@ -55,7 +70,7 @@ def main() -> int:
     if actual != db_info["sha256"]:
         raise SystemExit("Database SHA-256 does not match manifest")
 
-    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             raise SystemExit(f"SQLite integrity check failed: {integrity}")
@@ -137,7 +152,7 @@ def main() -> int:
         if not public_key_path.is_file():
             raise SystemExit(f"Publisher public key not found: {public_key_path}")
         verification = subprocess.run(
-            ["openssl", "dgst", "-sha256", "-verify", str(public_key_path),
+            [find_openssl(), "dgst", "-sha256", "-verify", str(public_key_path),
              "-signature", str(signature_path), str(manifest_path)],
             capture_output=True, text=True, check=False
         )

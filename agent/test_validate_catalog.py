@@ -30,6 +30,10 @@ class LegalCatalogTests(unittest.TestCase):
     def test_accepts_unimported_catalog_metadata(self):
         validate_catalog(self.catalog, self.registry)
 
+    def test_accepts_priority_four_from_coverage_plan(self):
+        self.catalog["documents"][0]["priority"] = 4
+        validate_catalog(self.catalog, self.registry)
+
     def test_verified_metadata_requires_official_reference_url(self):
         self.catalog["documents"][0]["metadata_status"] = "source_reference_verified"
         with self.assertRaisesRegex(ValueError, "HTTPS official reference"):

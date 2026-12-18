@@ -33,7 +33,7 @@ def build_from_index(index_path: Path, text_path: Path, out_path: Path) -> None:
             "effective_from": None,
             "effective_to": None,
         })
-    bodies = "\n".join(a["body"] for a in articles)
+    bodies = "\n".join(f"{a['title']}\n{a['body']}" for a in articles)
     text_sha = sha256_text(bodies)
     records = {
         "release": {

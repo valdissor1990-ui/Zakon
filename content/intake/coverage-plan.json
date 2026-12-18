@@ -242,10 +242,14 @@
     "no_fabrication": true
   },
   "status": {
+    "as_of": "2026-12-18",
     "catalogued_codes": 19,
     "verified_full_codes": 0,
     "verified_full_documents": 0,
+    "captured_single_source_codes": 19,
+    "captured_single_source_documents": 26,
+    "published_single_source_release": "0.2.0-auto",
     "published_database_ready": false,
-    "note": "Каталог отражает существующие разделы/иконки приложения. Это план покрытия, а не утверждение, что тексты уже загружены."
+    "note": "План покрытия. В records.json и опубликованной БД content-0.2.0-auto — 26 документов (19 кодексов, Конституция, 63-ФЗ, 324-ФЗ) по политике single_source. Независимая многоисточниковая сверка и статус verified не выполнялись."
   }
 }

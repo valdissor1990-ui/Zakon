@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,7 +31,7 @@ END;
 
 
 def make_db(path, title, version, include_second=False):
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
         db.execute("INSERT INTO content_metadata VALUES('pack_version',?)", (str(version),))
@@ -41,6 +42,7 @@ def make_db(path, title, version, include_second=False):
         if include_second:
             db.execute("INSERT INTO articles VALUES('a2','law','a1',2,'Text two')")
         db.execute("INSERT INTO content_release VALUES(1,?)", (title,))
+        db.commit()
 
 
 def apply_patch(db, patch, label):
@@ -74,6 +76,7 @@ def apply_patch(db, patch, label):
                    (str(patch["to_version_code"]),))
         db.execute("UPDATE content_metadata SET value=? WHERE key='pack_label'", (label,))
         db.execute("PRAGMA foreign_key_check")
+        db.commit()
 
 
 def rows(db, table):
@@ -100,17 +103,19 @@ class DeltaTests(unittest.TestCase):
             old, new = root / "old.db", root / "new.db"
             make_db(old, "Old", 7, include_second=True)
             make_db(new, "New", 8)
-            with sqlite3.connect(old) as db:
+            with closing(sqlite3.connect(old)) as db:
                 db.execute("INSERT INTO articles VALUES('a3','law','a2',3,'Text three')")
                 db.execute("INSERT INTO cross_references VALUES(1,'a3')")
                 db.execute("INSERT INTO document_source_checks VALUES(1,'law')")
                 db.execute("INSERT INTO legal_status_history VALUES(1,'law')")
-            with sqlite3.connect(new) as db:
+                db.commit()
+            with closing(sqlite3.connect(new)) as db:
                 db.execute("INSERT INTO cross_references VALUES(1,'a1')")
                 db.execute("INSERT INTO document_source_checks VALUES(1,'law')")
                 db.execute("INSERT INTO legal_status_history VALUES(1,'law')")
+                db.commit()
             patch = diff(old, new, 7, 8)
-            with sqlite3.connect(old) as actual, sqlite3.connect(new) as expected:
+            with closing(sqlite3.connect(old)) as actual, closing(sqlite3.connect(new)) as expected:
                 apply_patch(actual, patch, 'New')
                 for table in TABLES:
                     self.assertEqual(rows(actual, table), rows(expected, table), table)
@@ -149,8 +154,9 @@ class DeltaTests(unittest.TestCase):
             old, new = root / "old.db", root / "new.db"
             make_db(old, "Old", 7)
             make_db(new, "New", 8)
-            with sqlite3.connect(new) as db:
+            with closing(sqlite3.connect(new)) as db:
                 db.execute("ALTER TABLE articles ADD COLUMN new_field TEXT")
+                db.commit()
             with self.assertRaisesRegex(ValueError, "different SQLite schemas"):
                 diff(old, new, 7, 8)
 
@@ -160,9 +166,10 @@ class DeltaTests(unittest.TestCase):
             old, new = root / "old.db", root / "new.db"
             make_db(old, "Old", 7)
             make_db(new, "New", 8)
-            with sqlite3.connect(new) as db:
+            with closing(sqlite3.connect(new)) as db:
                 db.execute("PRAGMA foreign_keys=OFF")
                 db.execute("INSERT INTO articles VALUES('broken','missing',NULL,2,'bad')")
+                db.commit()
             with self.assertRaisesRegex(ValueError, "foreign-key violations"):
                 diff(old, new, 7, 8)
 

@@ -163,212 +163,212 @@ def build(records_path: Path, output_dir: Path, check_published_version: bool = 
     if working_db_path.exists():
         working_db_path.unlink()
     db = sqlite3.connect(working_db_path)
-    db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(SCHEMA.read_text(encoding="utf-8"))
-    db.execute("PRAGMA defer_foreign_keys=ON")
-    # Matches LegalStore's SQLiteOpenHelper version so opening the full release
-    # does not trigger the legacy lightweight-schema migrations.
-    db.execute("PRAGMA user_version=11")
+    try:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.executescript(SCHEMA.read_text(encoding="utf-8"))
+        db.execute("PRAGMA defer_foreign_keys=ON")
+        # Matches LegalStore's SQLiteOpenHelper version so opening the full release
+        # does not trigger the legacy lightweight-schema migrations.
+        db.execute("PRAGMA user_version=11")
 
-    source_ids = {}
-    source_hashes = {}
-    for source in source_rows:
-        key = source["key"]
-        registry_id = source.get("registry_id", key)
-        if key in source_ids:
-            raise ValueError(f"Duplicate source capture key: {key}")
-        if registry_id not in registry_sources:
-            raise ValueError(f"Source registry_id is not in approved registry: {registry_id}")
-        if not all(source.get(field) for field in ("name", "publisher", "official_url", "source_type", "retrieved_at")):
-            raise ValueError(f"Source {key} is missing required provenance fields")
-        source_hashes[key] = validate_source_evidence(source, registry_sources[registry_id])
-        cur = db.execute(
-            """INSERT INTO sources(name,publisher,official_url,source_type,retrieved_at,
+        source_ids = {}
+        source_hashes = {}
+        for source in source_rows:
+            key = source["key"]
+            registry_id = source.get("registry_id", key)
+            if key in source_ids:
+                raise ValueError(f"Duplicate source capture key: {key}")
+            if registry_id not in registry_sources:
+                raise ValueError(f"Source registry_id is not in approved registry: {registry_id}")
+            if not all(source.get(field) for field in ("name", "publisher", "official_url", "source_type", "retrieved_at")):
+                raise ValueError(f"Source {key} is missing required provenance fields")
+            source_hashes[key] = validate_source_evidence(source, registry_sources[registry_id])
+            cur = db.execute(
+                """INSERT INTO sources(name,publisher,official_url,source_type,retrieved_at,
                source_document_id,sha256,notes) VALUES(?,?,?,?,?,?,?,?)""",
-            (source["name"], source["publisher"], source["official_url"], source["source_type"],
-             source["retrieved_at"], source.get("source_document_id"), source["sha256"], source.get("notes"))
-        )
-        source_ids[key] = cur.lastrowid
+                (source["name"], source["publisher"], source["official_url"], source["source_type"],
+                 source["retrieved_at"], source.get("source_document_id"), source["sha256"], source.get("notes"))
+            )
+            source_ids[key] = cur.lastrowid
 
-    for doc in documents:
-        doc_id = doc["id"]
-        primary_key = doc["primary_source_key"]
-        if primary_key not in source_ids:
-            raise ValueError(f"{doc_id}: primary source is missing from sources[]")
-        checks = doc.get("source_checks", [])
-        checked_keys = [item.get("source_key") for item in checks]
-        if len(checked_keys) != len(set(checked_keys)):
-            raise ValueError(f"{doc_id}: duplicate source checks are not allowed")
-        if len(set(checked_keys)) < min_sources:
-            raise ValueError(f"{doc_id}: at least {min_sources} distinct source check(s) required")
-        if primary_key not in checked_keys:
-            raise ValueError(f"{doc_id}: primary source must be included in source_checks")
-        if any(key not in source_ids for key in checked_keys):
-            raise ValueError(f"{doc_id}: a checked source is not captured")
-        source_by_key = {source["key"]: source for source in source_rows}
-        hosts = {urlparse(source_by_key[key]["official_url"]).netloc.lower() for key in checked_keys}
-        registry_ids = {source_by_key[key].get("registry_id", key) for key in checked_keys}
-        if len(registry_ids) < min_sources:
-            raise ValueError(f"{doc_id}: checks must use {min_sources} distinct registered state source(s)")
-        system_ids = {registry_sources[source_id].get("system_id") for source_id in registry_ids}
-        operator_ids = {registry_sources[source_id].get("operator_id") for source_id in registry_ids}
-        if None in system_ids or len(system_ids) < min_systems:
-            raise ValueError(f"{doc_id}: checks must cover {min_systems} distinct state-operated information system(s)")
-        if None in operator_ids or len(operator_ids) < min_operators:
-            raise ValueError(f"{doc_id}: checks must cover at least {min_operators} distinct state operator(s)")
-        if len(hosts) < min_sources:
-            raise ValueError(f"{doc_id}: checks must cover {min_sources} distinct source host(s)")
-        if any(item.get("status") != "match" for item in checks):
-            raise ValueError(f"{doc_id}: source mismatch/unavailability blocks release")
-        if any(not item.get("retrieved_at") for item in checks):
-            raise ValueError(f"{doc_id}: every source check needs retrieved_at")
-        for item in checks:
-            require_hash(item.get("sha256"), f"{doc_id} source check sha256")
-            if item["sha256"].lower() != source_hashes[item["source_key"]]:
-                raise ValueError(f"{doc_id}: source check hash does not match the captured source record")
-            if item["retrieved_at"] != next(
-                source["retrieved_at"] for source in source_rows if source["key"] == item["source_key"]
-            ):
-                raise ValueError(f"{doc_id}: source check retrieved_at does not match the captured evidence")
-        if doc.get("verification_status") not in ("approved", "single_source"):
-            raise ValueError(f"{doc_id}: document must be approved or explicitly single_source before database build")
-        if not doc.get("title") or not doc.get("document_type") or not doc.get("legal_status"):
-            raise ValueError(f"{doc_id}: title, document_type and legal_status are required")
-        for field in ("adopted_at", "published_at", "effective_from", "effective_to"):
-            validate_iso_date(doc.get(field), f"{doc_id}.{field}")
-        validate_iso_date(doc.get("verified_at"), f"{doc_id}.verified_at", required=True)
-        if doc.get("effective_from") and doc.get("effective_to") and doc["effective_to"] < doc["effective_from"]:
-            raise ValueError(f"{doc_id}: effective_to precedes effective_from")
-        articles = sorted(doc.get("articles", []), key=lambda a: int(a.get("ordinal", 0)))
-        if not articles:
-            raise ValueError(f"{doc_id}: document has no articles")
-        seen_article_ids = set()
-        seen_ordinals = set()
-        for article in articles:
-            article_id = article.get("id")
-            article_number = article.get("number")
-            body = article.get("body")
-            ordinal = article.get("ordinal")
-            if not article_id or article_id in seen_article_ids:
-                raise ValueError(f"{doc_id}: every article needs a unique, non-empty id")
-            if isinstance(ordinal, bool) or not isinstance(ordinal, int) or ordinal < 1 or ordinal in seen_ordinals:
-                raise ValueError(f"{doc_id}: article {article_id} needs a unique positive ordinal")
-            seen_article_ids.add(article_id)
-            seen_ordinals.add(ordinal)
-            if not article_number or not isinstance(body, str) or not body.strip():
-                raise ValueError(f"{doc_id}: article {article_id} needs a number and non-empty legal text")
-            validate_iso_date(article.get("effective_from"), f"{doc_id}.{article_id}.effective_from")
-            validate_iso_date(article.get("effective_to"), f"{doc_id}.{article_id}.effective_to")
-            if article.get("effective_from") and article.get("effective_to") and article["effective_to"] < article["effective_from"]:
-                raise ValueError(f"{doc_id}: article {article_id} effective_to precedes effective_from")
-        validate_article_hierarchy(doc_id, articles)
-        text_digest = sha256("\n".join(
-            (a.get("title") or "") + "\n" + a.get("body", "") for a in articles
-        ).encode("utf-8"))
-        if doc.get("text_sha256") != text_digest:
-            raise ValueError(f"{doc_id}: text_sha256 does not match article bodies")
-        require_hash(doc.get("text_sha256"), f"{doc_id} text_sha256")
+        for doc in documents:
+            doc_id = doc["id"]
+            primary_key = doc["primary_source_key"]
+            if primary_key not in source_ids:
+                raise ValueError(f"{doc_id}: primary source is missing from sources[]")
+            checks = doc.get("source_checks", [])
+            checked_keys = [item.get("source_key") for item in checks]
+            if len(checked_keys) != len(set(checked_keys)):
+                raise ValueError(f"{doc_id}: duplicate source checks are not allowed")
+            if len(set(checked_keys)) < min_sources:
+                raise ValueError(f"{doc_id}: at least {min_sources} distinct source check(s) required")
+            if primary_key not in checked_keys:
+                raise ValueError(f"{doc_id}: primary source must be included in source_checks")
+            if any(key not in source_ids for key in checked_keys):
+                raise ValueError(f"{doc_id}: a checked source is not captured")
+            source_by_key = {source["key"]: source for source in source_rows}
+            hosts = {urlparse(source_by_key[key]["official_url"]).netloc.lower() for key in checked_keys}
+            registry_ids = {source_by_key[key].get("registry_id", key) for key in checked_keys}
+            if len(registry_ids) < min_sources:
+                raise ValueError(f"{doc_id}: checks must use {min_sources} distinct registered state source(s)")
+            system_ids = {registry_sources[source_id].get("system_id") for source_id in registry_ids}
+            operator_ids = {registry_sources[source_id].get("operator_id") for source_id in registry_ids}
+            if None in system_ids or len(system_ids) < min_systems:
+                raise ValueError(f"{doc_id}: checks must cover {min_systems} distinct state-operated information system(s)")
+            if None in operator_ids or len(operator_ids) < min_operators:
+                raise ValueError(f"{doc_id}: checks must cover at least {min_operators} distinct state operator(s)")
+            if len(hosts) < min_sources:
+                raise ValueError(f"{doc_id}: checks must cover {min_sources} distinct source host(s)")
+            if any(item.get("status") != "match" for item in checks):
+                raise ValueError(f"{doc_id}: source mismatch/unavailability blocks release")
+            if any(not item.get("retrieved_at") for item in checks):
+                raise ValueError(f"{doc_id}: every source check needs retrieved_at")
+            for item in checks:
+                require_hash(item.get("sha256"), f"{doc_id} source check sha256")
+                if item["sha256"].lower() != source_hashes[item["source_key"]]:
+                    raise ValueError(f"{doc_id}: source check hash does not match the captured source record")
+                if item["retrieved_at"] != next(
+                    source["retrieved_at"] for source in source_rows if source["key"] == item["source_key"]
+                ):
+                    raise ValueError(f"{doc_id}: source check retrieved_at does not match the captured evidence")
+            if doc.get("verification_status") not in ("approved", "single_source"):
+                raise ValueError(f"{doc_id}: document must be approved or explicitly single_source before database build")
+            if not doc.get("title") or not doc.get("document_type") or not doc.get("legal_status"):
+                raise ValueError(f"{doc_id}: title, document_type and legal_status are required")
+            for field in ("adopted_at", "published_at", "effective_from", "effective_to"):
+                validate_iso_date(doc.get(field), f"{doc_id}.{field}")
+            validate_iso_date(doc.get("verified_at"), f"{doc_id}.verified_at", required=True)
+            if doc.get("effective_from") and doc.get("effective_to") and doc["effective_to"] < doc["effective_from"]:
+                raise ValueError(f"{doc_id}: effective_to precedes effective_from")
+            articles = sorted(doc.get("articles", []), key=lambda a: int(a.get("ordinal", 0)))
+            if not articles:
+                raise ValueError(f"{doc_id}: document has no articles")
+            seen_article_ids = set()
+            seen_ordinals = set()
+            for article in articles:
+                article_id = article.get("id")
+                article_number = article.get("number")
+                body = article.get("body")
+                ordinal = article.get("ordinal")
+                if not article_id or article_id in seen_article_ids:
+                    raise ValueError(f"{doc_id}: every article needs a unique, non-empty id")
+                if isinstance(ordinal, bool) or not isinstance(ordinal, int) or ordinal < 1 or ordinal in seen_ordinals:
+                    raise ValueError(f"{doc_id}: article {article_id} needs a unique positive ordinal")
+                seen_article_ids.add(article_id)
+                seen_ordinals.add(ordinal)
+                if not article_number or not isinstance(body, str) or not body.strip():
+                    raise ValueError(f"{doc_id}: article {article_id} needs a number and non-empty legal text")
+                validate_iso_date(article.get("effective_from"), f"{doc_id}.{article_id}.effective_from")
+                validate_iso_date(article.get("effective_to"), f"{doc_id}.{article_id}.effective_to")
+                if article.get("effective_from") and article.get("effective_to") and article["effective_to"] < article["effective_from"]:
+                    raise ValueError(f"{doc_id}: article {article_id} effective_to precedes effective_from")
+            validate_article_hierarchy(doc_id, articles)
+            text_digest = sha256("\n".join(
+                (a.get("title") or "") + "\n" + a.get("body", "") for a in articles
+            ).encode("utf-8"))
+            if doc.get("text_sha256") != text_digest:
+                raise ValueError(f"{doc_id}: text_sha256 does not match article bodies")
+            require_hash(doc.get("text_sha256"), f"{doc_id} text_sha256")
 
-        cur = db.execute(
-            """INSERT INTO documents(id,title,document_type,number,adopted_at,published_at,
+            cur = db.execute(
+                """INSERT INTO documents(id,title,document_type,number,adopted_at,published_at,
                effective_from,effective_to,legal_status,jurisdiction,source_id,source_revision,
                verified_at,verification_status,text_sha256)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (doc_id, doc["title"], doc["document_type"], doc.get("number",""), doc.get("adopted_at"),
-             doc.get("published_at"), doc.get("effective_from"), doc.get("effective_to"),
-             doc["legal_status"], doc.get("jurisdiction","RU"), source_ids[primary_key],
-             doc.get("source_revision"), doc.get("verified_at"), doc["verification_status"], doc["text_sha256"])
-        )
-        for item in checks:
-            db.execute(
-                """INSERT INTO document_source_checks(document_id,source_id,check_status,
+                (doc_id, doc["title"], doc["document_type"], doc.get("number",""), doc.get("adopted_at"),
+                 doc.get("published_at"), doc.get("effective_from"), doc.get("effective_to"),
+                 doc["legal_status"], doc.get("jurisdiction","RU"), source_ids[primary_key],
+                 doc.get("source_revision"), doc.get("verified_at"), doc["verification_status"], doc["text_sha256"])
+            )
+            for item in checks:
+                db.execute(
+                    """INSERT INTO document_source_checks(document_id,source_id,check_status,
                    retrieved_at,source_document_id,source_sha256,comparison_notes)
                    VALUES(?,?,?,?,?,?,?)""",
-                (doc_id, source_ids[item["source_key"]], item["status"], item["retrieved_at"],
-                 item.get("source_document_id"), item["sha256"], item.get("comparison_notes"))
-            )
-        for article in articles:
-            db.execute(
-                """INSERT INTO articles(id,document_id,parent_id,ordinal,number,title,body,effective_from,effective_to)
+                    (doc_id, source_ids[item["source_key"]], item["status"], item["retrieved_at"],
+                     item.get("source_document_id"), item["sha256"], item.get("comparison_notes"))
+                )
+            for article in articles:
+                db.execute(
+                    """INSERT INTO articles(id,document_id,parent_id,ordinal,number,title,body,effective_from,effective_to)
                    VALUES(?,?,?,?,?,?,?,?,?)""",
-                (article["id"], doc_id, article.get("parent_id"), int(article.get("ordinal",0)),
-                 article["number"], article.get("title"), article["body"],
-                 article.get("effective_from"), article.get("effective_to"))
-            )
-        for history in doc.get("status_history", []):
-            source_key = history.get("source_key")
-            if source_key not in source_ids:
-                raise ValueError(f"{doc_id}: status history must cite a captured source")
-            if not history.get("status") or not history.get("recorded_at"):
-                raise ValueError(f"{doc_id}: status history needs status and recorded_at")
-            validate_iso_date(history.get("valid_from"), f"{doc_id}.status_history.valid_from")
-            validate_iso_date(history.get("valid_to"), f"{doc_id}.status_history.valid_to")
-            validate_iso_date(history.get("recorded_at"), f"{doc_id}.status_history.recorded_at", required=True)
-            if history.get("valid_from") and history.get("valid_to") and history["valid_to"] < history["valid_from"]:
-                raise ValueError(f"{doc_id}: status history valid_to precedes valid_from")
-            db.execute(
-                """INSERT INTO legal_status_history(document_id,status,valid_from,valid_to,
+                    (article["id"], doc_id, article.get("parent_id"), int(article.get("ordinal",0)),
+                     article["number"], article.get("title"), article["body"],
+                     article.get("effective_from"), article.get("effective_to"))
+                )
+            for history in doc.get("status_history", []):
+                source_key = history.get("source_key")
+                if source_key not in source_ids:
+                    raise ValueError(f"{doc_id}: status history must cite a captured source")
+                if not history.get("status") or not history.get("recorded_at"):
+                    raise ValueError(f"{doc_id}: status history needs status and recorded_at")
+                validate_iso_date(history.get("valid_from"), f"{doc_id}.status_history.valid_from")
+                validate_iso_date(history.get("valid_to"), f"{doc_id}.status_history.valid_to")
+                validate_iso_date(history.get("recorded_at"), f"{doc_id}.status_history.recorded_at", required=True)
+                if history.get("valid_from") and history.get("valid_to") and history["valid_to"] < history["valid_from"]:
+                    raise ValueError(f"{doc_id}: status history valid_to precedes valid_from")
+                db.execute(
+                    """INSERT INTO legal_status_history(document_id,status,valid_from,valid_to,
                    source_id,recorded_at,explanation) VALUES(?,?,?,?,?,?,?)""",
-                (doc_id, history["status"], history.get("valid_from"), history.get("valid_to"),
-                 source_ids[source_key], history["recorded_at"], history.get("explanation"))
-            )
+                    (doc_id, history["status"], history.get("valid_from"), history.get("valid_to"),
+                     source_ids[source_key], history["recorded_at"], history.get("explanation"))
+                )
 
 
-    document_ids = {item["id"] for item in documents}
-    article_records = {
-        article["id"]: (document["id"], article["number"])
-        for document in documents for article in document.get("articles", [])
-    }
-    for doc in documents:
-        doc_id = doc["id"]
-        own_article_ids = {article["id"] for article in doc.get("articles", [])}
-        for ref in doc.get("cross_references", []):
-            from_id = ref.get("from_article_id")
-            target_doc = ref.get("to_document_id")
-            resolved_id = ref.get("resolved_article_id")
-            status = ref.get("resolution_status")
-            if from_id not in own_article_ids:
-                raise ValueError(f"{doc_id}: cross-reference origin must belong to this document")
-            if not ref.get("to_article_number") or not ref.get("reference_text"):
-                raise ValueError(f"{doc_id}: cross-reference needs target article number and reference text")
-            if status not in {"resolved", "ambiguous", "unresolved"}:
-                raise ValueError(f"{doc_id}: invalid cross-reference resolution_status")
-            if target_doc is not None and target_doc not in document_ids:
-                raise ValueError(f"{doc_id}: cross-reference target document is absent from this release")
-            if status == "resolved":
-                if not resolved_id or resolved_id not in article_records:
-                    raise ValueError(f"{doc_id}: resolved cross-reference target article does not exist")
-                resolved_doc, resolved_number = article_records[resolved_id]
-                if target_doc is not None and resolved_doc != target_doc:
-                    raise ValueError(f"{doc_id}: resolved cross-reference points outside to_document_id")
-                if resolved_number != ref["to_article_number"]:
-                    raise ValueError(f"{doc_id}: resolved cross-reference article number does not match target")
-            elif resolved_id is not None:
-                raise ValueError(f"{doc_id}: only resolved cross-references may set resolved_article_id")
-            db.execute(
-                """INSERT INTO cross_references(from_article_id,to_document_id,to_article_number,
+        document_ids = {item["id"] for item in documents}
+        article_records = {
+            article["id"]: (document["id"], article["number"])
+            for document in documents for article in document.get("articles", [])
+        }
+        for doc in documents:
+            doc_id = doc["id"]
+            own_article_ids = {article["id"] for article in doc.get("articles", [])}
+            for ref in doc.get("cross_references", []):
+                from_id = ref.get("from_article_id")
+                target_doc = ref.get("to_document_id")
+                resolved_id = ref.get("resolved_article_id")
+                status = ref.get("resolution_status")
+                if from_id not in own_article_ids:
+                    raise ValueError(f"{doc_id}: cross-reference origin must belong to this document")
+                if not ref.get("to_article_number") or not ref.get("reference_text"):
+                    raise ValueError(f"{doc_id}: cross-reference needs target article number and reference text")
+                if status not in {"resolved", "ambiguous", "unresolved"}:
+                    raise ValueError(f"{doc_id}: invalid cross-reference resolution_status")
+                if target_doc is not None and target_doc not in document_ids:
+                    raise ValueError(f"{doc_id}: cross-reference target document is absent from this release")
+                if status == "resolved":
+                    if not resolved_id or resolved_id not in article_records:
+                        raise ValueError(f"{doc_id}: resolved cross-reference target article does not exist")
+                    resolved_doc, resolved_number = article_records[resolved_id]
+                    if target_doc is not None and resolved_doc != target_doc:
+                        raise ValueError(f"{doc_id}: resolved cross-reference points outside to_document_id")
+                    if resolved_number != ref["to_article_number"]:
+                        raise ValueError(f"{doc_id}: resolved cross-reference article number does not match target")
+                elif resolved_id is not None:
+                    raise ValueError(f"{doc_id}: only resolved cross-references may set resolved_article_id")
+                db.execute(
+                    """INSERT INTO cross_references(from_article_id,to_document_id,to_article_number,
                    reference_text,resolved_article_id,resolution_status) VALUES(?,?,?,?,?,?)""",
-                (from_id, target_doc, ref["to_article_number"], ref["reference_text"], resolved_id, status)
-            )
+                    (from_id, target_doc, ref["to_article_number"], ref["reference_text"], resolved_id, status)
+                )
 
-    db.execute(
-        "INSERT INTO content_release(version,created_at,effective_as_of,manifest_sha256,status) VALUES(?,?,?,?,?)",
-        (release["version"], release["created_at"], release["effective_as_of"], sha256(raw), "draft")
-    )
-    db.executemany(
-        "INSERT INTO content_metadata(key,value) VALUES(?,?)",
-        [("pack_version", str(version_code)), ("pack_label", release["version"])]
-    )
-    db.commit()
-    foreign_key_errors = db.execute("PRAGMA foreign_key_check").fetchall()
-    if foreign_key_errors:
+        db.execute(
+            "INSERT INTO content_release(version,created_at,effective_as_of,manifest_sha256,status) VALUES(?,?,?,?,?)",
+            (release["version"], release["created_at"], release["effective_as_of"], sha256(raw), "draft")
+        )
+        db.executemany(
+            "INSERT INTO content_metadata(key,value) VALUES(?,?)",
+            [("pack_version", str(version_code)), ("pack_label", release["version"])]
+        )
+        db.commit()
+        foreign_key_errors = db.execute("PRAGMA foreign_key_check").fetchall()
+        if foreign_key_errors:
+            raise ValueError(f"SQLite foreign-key check failed: {foreign_key_errors[:3]}")
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise ValueError(f"SQLite integrity check failed: {integrity}")
+    finally:
         db.close()
-        raise ValueError(f"SQLite foreign-key check failed: {foreign_key_errors[:3]}")
-    integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
-    if integrity != "ok":
-        db.close()
-        raise ValueError(f"SQLite integrity check failed: {integrity}")
-    db.close()
 
 
     manifest = {

@@ -15,6 +15,7 @@ converts HTML markup to plain text.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import http.client
 import json
@@ -24,7 +25,9 @@ import ssl
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
+from adapters.proxy_pool import ProxyPool
 from minjust_text import html_field_to_text
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,17 +40,45 @@ API_URL = f"https://{API_HOST}{API_PATH}"
 PINNED_CERT_SHA256 = "3f773e02457d5f26fc704488f4735e3bc39e5c53e500f76ff20dccea9955fe76"
 EVIDENCE_MODE = "official_field_copy_no_rewrite"
 ARTICLE_RE = re.compile(r"(?m)^[ \t]*Статья[ \t]+[0-9]")
+# The portal's 63-FZ text has "Статья 394." between 39.3 and 39.5. The raw
+# .source evidence stays byte-identical; only derived text gets the missing dot.
+HEADING_CORRECTIONS = {
+    "api_adv": ((r"(?m)^Статья 394\.", "Статья 39.4."),),
+}
 
 
 class PinMismatch(RuntimeError):
     """The portal presented a certificate that is not the pinned one."""
 
 
-def _post(payload: bytes, timeout: int) -> bytes:
+def apply_heading_corrections(source_key: str, text: str) -> str:
+    for pattern, replacement in HEADING_CORRECTIONS.get(source_key, ()):
+        text = re.sub(pattern, replacement, text, count=1)
+    return text
+
+
+def _connection(proxy: str | None, timeout: int, context: ssl.SSLContext) -> http.client.HTTPSConnection:
+    if not proxy:
+        return http.client.HTTPSConnection(API_HOST, 443, timeout=timeout, context=context)
+    parsed = urlparse(proxy)
+    if parsed.scheme != "http" or not parsed.hostname:
+        raise RuntimeError(f"Unsupported proxy for Minjust API (need http://host:port): {parsed.scheme or 'no scheme'}")
+    connection = http.client.HTTPSConnection(
+        parsed.hostname, parsed.port or 8080, timeout=timeout, context=context
+    )
+    headers = {}
+    if parsed.username is not None:
+        credentials = f"{unquote(parsed.username)}:{unquote(parsed.password or '')}"
+        headers["Proxy-Authorization"] = "Basic " + base64.b64encode(credentials.encode()).decode()
+    connection.set_tunnel(API_HOST, 443, headers=headers)
+    return connection
+
+
+def _post(payload: bytes, timeout: int, proxy: str | None = None) -> bytes:
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    connection = http.client.HTTPSConnection(API_HOST, 443, timeout=timeout, context=context)
+    connection = _connection(proxy, timeout, context)
     try:
         connection.connect()
         der = connection.sock.getpeercert(binary_form=True)
@@ -86,7 +117,13 @@ def _extract_fields(document: dict) -> dict:
     return fields
 
 
-def capture(source: dict, evidence_dir: Path, extracted_dir: Path, timeout: int) -> dict:
+def capture(
+    source: dict,
+    evidence_dir: Path,
+    extracted_dir: Path,
+    timeout: int,
+    proxy_pool: ProxyPool | None = None,
+) -> dict:
     document_id = source["api_document_id"]
     groups = source.get("api_groups") or ["Текущие редакции"]
     shard = source.get("api_shard") or groups[0]
@@ -98,8 +135,11 @@ def capture(source: dict, evidence_dir: Path, extracted_dir: Path, timeout: int)
     last_error: Exception | None = None
     raw = b""
     for attempt in range(3):
+        proxy = proxy_pool.next() if proxy_pool and proxy_pool.has_proxies() else None
         try:
-            raw = _post(payload, timeout)
+            raw = _post(payload, timeout, proxy=proxy)
+            if proxy:
+                proxy_pool.mark_success(proxy)
             break
         except PinMismatch:
             # Retrying cannot fix a changed certificate; fail fast instead of
@@ -107,6 +147,8 @@ def capture(source: dict, evidence_dir: Path, extracted_dir: Path, timeout: int)
             raise
         except Exception as error:  # network errors must not discard existing evidence
             last_error = error
+            if proxy:
+                proxy_pool.mark_failure(proxy)
             print(f"RETRY {source['key']} {attempt + 1}/3: {type(error).__name__}: {error}", flush=True)
             time.sleep(4)
     else:
@@ -138,7 +180,7 @@ def capture(source: dict, evidence_dir: Path, extracted_dir: Path, timeout: int)
     if not (directory / filename).is_file():
         (directory / filename).write_bytes(tag_bytes)
 
-    text = html_field_to_text(tag)
+    text = apply_heading_corrections(source["key"], html_field_to_text(tag))
     extracted_dir.mkdir(parents=True, exist_ok=True)
     text_name = f"{source['key']}.txt"
     text_path = extracted_dir / text_name
@@ -208,6 +250,7 @@ def main() -> int:
     parser.add_argument("--extracted", type=Path, default=EXTRACTED)
     parser.add_argument("--only", default="", help="Comma-separated source keys")
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--proxy-file", default=None, help="Proxy list file (one http:// proxy per line)")
     args = parser.parse_args()
 
     data = json.loads(args.intake.read_text(encoding="utf-8"))
@@ -221,20 +264,24 @@ def main() -> int:
         print("No Minjust API sources selected.")
         return 0
 
-    # The portal is unreachable from non-Russian networks; without this probe
-    # the CI job would spend 10+ minutes per document on timeouts.
-    try:
-        with socket.create_connection(("pravo-search.minjust.ru", 443), timeout=10):
-            pass
-    except OSError as error:
-        print(f"SKIP: pravo-search.minjust.ru unreachable ({error}); keeping existing evidence.")
-        return 0
+    proxy_pool = ProxyPool.from_sources(proxy_file=args.proxy_file)
+    if proxy_pool.has_proxies():
+        print(f"Minjust API via proxy pool: {proxy_pool.status_summary()}", flush=True)
+    else:
+        # The portal is unreachable from non-Russian networks; without this probe
+        # the CI job would spend 10+ minutes per document on timeouts.
+        try:
+            with socket.create_connection(("pravo-search.minjust.ru", 443), timeout=10):
+                pass
+        except OSError as error:
+            print(f"SKIP: pravo-search.minjust.ru unreachable ({error}); keeping existing evidence.")
+            return 0
 
     results, failures = [], []
     for source in sources:
         print(f"Capturing {source['key']} ({source.get('api_document_id')})", flush=True)
         try:
-            result = capture(source, args.evidence, args.extracted, args.timeout)
+            result = capture(source, args.evidence, args.extracted, args.timeout, proxy_pool=proxy_pool)
             results.append(result)
             state = "changed" if result["changed"] else "unchanged"
             print(f"OK {source['key']}: {result['document_edition']} ({state})", flush=True)
