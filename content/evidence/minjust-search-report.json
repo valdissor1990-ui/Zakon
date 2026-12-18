@@ -119,7 +119,7 @@
       "sha256": "bedf6768a0e865882602c7d13939d6360e329866187ee4c9b15d9d415f1a9d7c",
       "text_sha256": "a45e972e4cbae6420b6d2efcaf6a2239e23180a9791cb2803e6c2b918a368e96",
       "document_edition": "Редакция №213 от 02.11.2026",
-      "changed": true
+      "changed": false
     },
     {
       "source_key": "api_vk",
@@ -166,7 +166,7 @@
     {
       "source_key": "api_adv",
       "sha256": "99afd13984bc284a57b015ea6981c40bdff8a33cbf5c42887d8e1a0944101e52",
-      "text_sha256": "563a3c7b2f33bae383fee19ff287a01846f49cc6fd75140f8fae5719208ee27a",
+      "text_sha256": "d0b88eb61b3b549e57101986f2e7b051e46def498ee9d345e7de29418095ed3a",
       "document_edition": "Редакция №18 от 22.04.2024",
       "changed": false
     },
