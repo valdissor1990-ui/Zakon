@@ -2,6 +2,7 @@
 """Regression tests for safe content database generation."""
 import json
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -220,7 +221,7 @@ class BuildDatabaseSafetyTests(unittest.TestCase):
             output = root / "output"
             with patch.object(build_database, "ROOT", root), patch.object(build_database, "REGISTRY", registry_path):
                 build_database.build(records_path, output)
-            with sqlite3.connect(output / "zakon-content.sqlite") as db:
+            with closing(sqlite3.connect(output / "zakon-content.sqlite")) as db:
                 row = db.execute(
                     "SELECT to_document_id, resolved_article_id, resolution_status FROM cross_references"
                 ).fetchone()

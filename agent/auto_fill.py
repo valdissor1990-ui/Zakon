@@ -106,16 +106,20 @@ def host_reachable(host: str, timeout: float = 10.0) -> bool:
 
 def step_capture(proxy_file: str | None) -> None:
     # API sources need POST + the exact document_text_tag field; GET sources
-    # (Constitution RTF) still go through capture_sources.
+    # (Constitution RTF) still go through capture_sources. A proxy can reach the
+    # API from a non-Russian network, so do not gate capture on the direct probe.
     api_ready = host_reachable("pravo-search.minjust.ru")
-    if api_ready:
-        result = run([
+    if api_ready or proxy_file:
+        cmd = [
             sys.executable,
             "agent/capture_minjust_search.py",
             "--intake", str(INTAKE),
             "--evidence", str(EVIDENCE),
             "--extracted", str(EXTRACTED),
-        ], check=False)
+        ]
+        if proxy_file:
+            cmd.extend(["--proxy-file", proxy_file])
+        result = run(cmd, check=False)
         # Exit code 2 means the portal certificate no longer matches the pin.
         # Silently keeping old evidence would stop updates without any signal.
         if result.returncode == 2:

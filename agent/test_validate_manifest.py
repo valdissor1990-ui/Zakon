@@ -5,19 +5,23 @@ import hashlib
 import re
 import json
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from validate_manifest import find_openssl
+
 VALIDATOR = Path(__file__).resolve().parent / "validate_manifest.py"
+OPENSSL = find_openssl()
 
 
 class ManifestValidationTests(unittest.TestCase):
     def _fixture(self, root: Path):
         database = root / "zakon-content.sqlite"
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db:
             db.executescript("""
                 CREATE TABLE documents(id TEXT PRIMARY KEY, title TEXT NOT NULL);
                 CREATE TABLE articles(id TEXT PRIMARY KEY, document_id TEXT, body TEXT);
@@ -37,14 +41,15 @@ class ManifestValidationTests(unittest.TestCase):
                 INSERT INTO documents VALUES('doc', 'Тестовый документ');
                 INSERT INTO articles VALUES('article', 'doc', 'Тестовая статья');
             """)
+            db.commit()
         private_key = root / "test-private.pem"
         public_key = root / "test-public.pem"
         subprocess.run(
-            ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(private_key)],
+            [OPENSSL, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(private_key)],
             check=True, capture_output=True
         )
         subprocess.run(
-            ["openssl", "pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)],
+            [OPENSSL, "pkey", "-in", str(private_key), "-pubout", "-out", str(public_key)],
             check=True, capture_output=True
         )
         manifest = {
@@ -72,7 +77,7 @@ class ManifestValidationTests(unittest.TestCase):
     def _write_and_sign(self, path, manifest, private_key):
         path.write_text(json.dumps(manifest), encoding="utf-8")
         subprocess.run(
-            ["openssl", "dgst", "-sha256", "-sign", str(private_key),
+            [OPENSSL, "dgst", "-sha256", "-sign", str(private_key),
              "-out", str(path.parent / "manifest.sig"), str(path)],
             check=True, capture_output=True
         )
@@ -115,7 +120,7 @@ class ManifestValidationTests(unittest.TestCase):
         match = re.search(r'CONTENT_SIGNING_PUBLIC_KEY_BASE64\s*=\s*"([^"]+)"', app_source)
         self.assertIsNotNone(match, "Android publisher public key constant was not found")
         public_der = subprocess.run(
-            ["openssl", "pkey", "-pubin", "-in", str(root / "content/signing/public.pem"), "-outform", "DER"],
+            [OPENSSL, "pkey", "-pubin", "-in", str(root / "content/signing/public.pem"), "-outform", "DER"],
             capture_output=True, check=True
         ).stdout
         self.assertEqual(base64.b64decode(match.group(1)), public_der)
@@ -128,8 +133,9 @@ class ManifestValidationTests(unittest.TestCase):
             delta_path = root / "zakon-content.delta.json"
             delta_path.write_text(json.dumps(patch), encoding="utf-8")
             manifest["version_code"] = 8
-            with sqlite3.connect(root / "zakon-content.sqlite") as db:
+            with closing(sqlite3.connect(root / "zakon-content.sqlite")) as db:
                 db.execute("UPDATE content_metadata SET value='8' WHERE key='pack_version'")
+                db.commit()
             manifest["database"]["sha256"] = hashlib.sha256((root / "zakon-content.sqlite").read_bytes()).hexdigest()
             manifest["delta"] = {
                 "file": delta_path.name,
@@ -150,8 +156,9 @@ class ManifestValidationTests(unittest.TestCase):
             delta_path = root / "zakon-content.delta.json"
             delta_path.write_text(json.dumps(patch), encoding="utf-8")
             manifest["version_code"] = 8
-            with sqlite3.connect(root / "zakon-content.sqlite") as db:
+            with closing(sqlite3.connect(root / "zakon-content.sqlite")) as db:
                 db.execute("UPDATE content_metadata SET value='8' WHERE key='pack_version'")
+                db.commit()
             manifest["database"]["sha256"] = hashlib.sha256((root / "zakon-content.sqlite").read_bytes()).hexdigest()
             manifest["delta"] = {
                 "file": delta_path.name,
@@ -180,8 +187,9 @@ class ManifestValidationTests(unittest.TestCase):
             root = Path(temporary)
             path, manifest, public_key, _ = self._fixture(root)
             manifest["content_version"] = "tampered"
-            with sqlite3.connect(root / "zakon-content.sqlite") as db:
+            with closing(sqlite3.connect(root / "zakon-content.sqlite")) as db:
                 db.execute("UPDATE content_release SET version='tampered' WHERE id=1")
+                db.commit()
             manifest["database"]["sha256"] = hashlib.sha256(
                 (root / "zakon-content.sqlite").read_bytes()
             ).hexdigest()

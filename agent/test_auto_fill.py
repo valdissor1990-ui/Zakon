@@ -23,9 +23,13 @@ class CapturePreflightTests(unittest.TestCase):
         run = self.run_step(True)
         self.assertEqual(2, run.call_count)
 
-    def test_proxy_still_captures_http_when_the_api_is_blocked(self):
+    def test_proxy_still_captures_api_and_http_when_direct_api_is_blocked(self):
         run = self.run_step(False, proxy_file="proxies.txt")
-        self.assertEqual(1, run.call_count)
+        self.assertEqual(2, run.call_count)
+        api_command = run.call_args_list[0].args[0]
+        self.assertIn("capture_minjust_search.py", " ".join(api_command))
+        self.assertIn("--proxy-file", api_command)
+        self.assertEqual("proxies.txt", api_command[api_command.index("--proxy-file") + 1])
 
     def test_pin_mismatch_fails_the_pipeline(self):
         with tempfile.TemporaryDirectory() as temporary, \
